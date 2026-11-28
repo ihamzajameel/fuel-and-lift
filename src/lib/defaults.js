@@ -2,7 +2,7 @@
 // Plan v2 (27 Nov 2026): lean bulk 74 → 80 kg while keeping belly fat down,
 // built around the real day: wake 10:30 AM, office 12–8:30 PM, gym ~10 PM, dinner at midnight, sleep 2 AM.
 
-export const PLAN_VERSION = 6;
+export const PLAN_VERSION = 7;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -98,18 +98,22 @@ const R = (id, title, time, body, icon, actions, extra = {}) => ({
   ...extra,
 });
 
+// Sunday is the rest day: no shake, gym, pre-gym or office water reminders.
+const MON_SAT = [1, 2, 3, 4, 5, 6];
+const SUNDAY_OFF = ['morning', 'water-1230', 'water-1930', 'preworkout', 'gym'];
+const CHECKIN_BODY = 'Before you eat or drink: weigh in, then measure waist (navel), chest and bicep. Reply e.g. "w 74.2, waist 33, chest 38.6, bicep 15.1".';
 const LUNCH_BODY = 'Rice bowl + chicken, or 2 roti + chana daal. Drink 500 ml water 30 min before or after.';
 
 export const DEFAULT_REMINDERS = [
-  R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }),
-  R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }),
+  R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }, { days: MON_SAT }),
+  R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
   R('coffee', 'Black coffee', '13:00', 'Your daily black coffee. At 1 PM it has worn off well before your 2 AM bedtime.', 'cup', { presetIds: ['coffee'] }),
   R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana'] }),
   R('eggs', '2 boiled eggs + Vitamin C', '18:00', '1 whole egg + 1 egg white, and 1 Vitamin C capsule.', 'egg', { presetIds: ['eggs'], supplementIds: ['vitc'] }),
   R('nuts', 'Nuts', '18:45', 'Half a handful: almonds, cashews, pistachios.', 'nut', { presetIds: ['nuts'] }),
-  R('water-1930', '500 ml water before 8 PM', '19:30', 'Get it in before you leave the office.', 'droplet', { waterMl: 500 }),
-  R('preworkout', 'Pre-gym: 2 dates + 1 L lime water', '21:00', '2 dates now. Mix 1 L water with 1 lime + a pinch of pink salt and sip it through the session.', 'zap', { presetIds: ['dates'], waterMl: 1000 }),
-  R('gym', 'Gym time', '22:00', "Open today's workout and get moving.", 'dumbbell', { openTab: 'train' }),
+  R('water-1930', '500 ml water before 8 PM', '19:30', 'Get it in before you leave the office.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
+  R('preworkout', 'Pre-gym: 2 dates + 1 L lime water', '21:00', '2 dates now. Mix 1 L water with 1 lime + a pinch of pink salt and sip it through the session.', 'zap', { presetIds: ['dates'], waterMl: 1000 }, { days: MON_SAT }),
+  R('gym', 'Gym time', '22:00', "Open today's workout and get moving.", 'dumbbell', { openTab: 'train' }, { days: MON_SAT }),
   R('dinner', 'Dinner + creatine', '00:00', '5 g creatine with 300 ml water. Log dinner: roti chicken, rice chicken, mutton or daal. Bulking tip: add 1 extra roti or boti.', 'utensils', {
     waterMl: 300,
     supplementIds: ['creatine'],
@@ -117,7 +121,7 @@ export const DEFAULT_REMINDERS = [
   }),
   R('sleep-log', 'Good morning: log your sleep', '10:15', 'Slept your usual 2:00 AM to 10:10 AM? Tap to log it, or reply with different times, e.g. "sleep 3 to 10:10".', 'moon', { sleepUsual: true }),
   R('steps', 'Steps today?', '01:15', "Check your phone's step counter and log today's steps. Goal: 8,000.", 'footprints', { stepsPrompt: true }),
-  R('checkin', 'Weekly check-in', '11:00', 'Before your shake: weigh in, then measure waist (navel), chest and bicep. Reply e.g. "w 74.2, waist 33, chest 38.6, bicep 15.1".', 'ruler', {}, { days: [0] }),
+  R('checkin', 'Weekly check-in', '11:00', CHECKIN_BODY, 'ruler', {}, { days: [0] }),
   R('winddown', 'Wind down + Ashwagandha', '01:30', 'Ashwagandha, lights low, screens away. Sleep by 2:00 AM for 8 h before 10:30.', 'moon', { supplementIds: ['ashwa'] }),
   {
     id: 'hydration',
@@ -292,6 +296,18 @@ export const cloneProgram = (size) => {
   const t = PROGRAM_TEMPLATES[size];
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
+
+// ---------- Plan v7: Sunday rest day (no shake, gym, pre-gym or office water reminders) ----------
+export function applyPlanV7(d) {
+  for (const id of SUNDAY_OFF) {
+    const r = d.reminders.find((x) => x.id === id);
+    if (r && !r.days?.length) r.days = [...MON_SAT];
+  }
+  const c = d.reminders.find((x) => x.id === 'checkin');
+  if (c?.body?.startsWith('Before your shake: weigh in')) c.body = CHECKIN_BODY;
+  d.meta = { ...d.meta, plan: 7 };
+  return d;
+}
 
 // ---------- Plan v6: lunch is a choice (rice bowl + chicken, or roti + chana daal) ----------
 export function applyPlanV6(d) {
