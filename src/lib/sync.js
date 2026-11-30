@@ -218,6 +218,10 @@ function applyOne(d, e, byId) {
       d.sessions.push(s);
       break;
     }
+    case 'removeSession':
+      // Owner correction: drop a workout recorded by mistake (e.g. started twice).
+      d.sessions = d.sessions.filter((s) => s.id !== x.id);
+      break;
     case 'sleep': {
       const prev = d.days[day]?.sleep || {};
       // A change made in the app after this event was sent wins (e.g. "as usual" tapped, then corrected).

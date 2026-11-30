@@ -157,6 +157,10 @@ function ProgramView() {
           const isNext = i === nextIdx && !editing;
           const last = lastDone(day.id);
           const rest = day.type === 'rest';
+          // Already finished today: starting it again makes a second record, so ask first.
+          const doneToday = !rest && last?.date === today;
+          const again = (fn) => () => (!doneToday || confirm(`You already finished ${day.name} today. Start it again as a separate workout?`)) && fn();
+          const lead = isNext && !doneToday;
           const expanded = openDay === day.id;
           if (editing)
             return (
@@ -211,7 +215,8 @@ function ProgramView() {
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-xs font-semibold text-muted">
                     {dayLabel(day, i)}
-                    {isNext && <span className="rounded-full bg-lift/15 px-2 py-0.5 text-[11px] text-lift">{weekly ? 'TODAY' : 'UP NEXT'}</span>}
+                    {isNext && !doneToday && <span className="rounded-full bg-lift/15 px-2 py-0.5 text-[11px] text-lift">{weekly ? 'TODAY' : 'UP NEXT'}</span>}
+                    {doneToday && <span className="rounded-full bg-good/15 px-2 py-0.5 text-[11px] text-good">DONE TODAY</span>}
                   </p>
                   <p className="mt-0.5 text-lg leading-tight font-semibold">{day.name}</p>
                   <p className="text-sm text-muted">{rest ? day.focus : `${day.exercises.length} exercises · ${day.focus}`}</p>
@@ -235,10 +240,10 @@ function ProgramView() {
                 <RestDayAction day={day} onDone={finishRest} doneToday={last?.date === today} />
               ) : (
                 <div className="mt-3 flex gap-2">
-                  <Button variant={isNext ? 'lift' : 'soft'} size={isNext ? 'lg' : 'md'} icon={Play} className="flex-1" onClick={() => start(day)}>
-                    Start {isNext ? 'workout' : 'this day'}
+                  <Button variant={lead ? 'lift' : 'soft'} size={lead ? 'lg' : 'md'} icon={Play} className="flex-1" onClick={again(() => start(day))}>
+                    {doneToday ? 'Start again' : `Start ${isNext ? 'workout' : 'this day'}`}
                   </Button>
-                  <Button variant="soft" size={isNext ? 'lg' : 'md'} icon={CheckCheck} onClick={() => setQuick(day)} aria-label={`Quick log ${day.name}`}>
+                  <Button variant="soft" size={lead ? 'lg' : 'md'} icon={CheckCheck} onClick={again(() => setQuick(day))} aria-label={`Quick log ${day.name}`}>
                     Quick log
                   </Button>
                 </div>
