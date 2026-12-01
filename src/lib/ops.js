@@ -26,6 +26,8 @@ export function logFood(d, key, item, at = Date.now()) {
     presetId: item.presetId || null,
     at: item.at || at,
   };
+  // Your own dish logged as a reminder's meal ("Something else" at lunch/dinner): the reminder id.
+  if (item.meal) entry.meal = item.meal;
   const i = day.foods.findIndex((f) => f.id === entry.id);
   if (i >= 0) day.foods[i] = entry;
   else day.foods.push(entry);
@@ -99,6 +101,33 @@ export function runReminderActions(d, key, reminder, okey, at, choiceId) {
   for (const sid of a.supplementIds || []) if (!outOfStock(d, sid)) setSupp(d, key, sid, true);
   if (a.sleepUsual) logUsualSleep(d, key, at);
   if (okey) markDone(d, key, okey);
+}
+
+/** Prefix the meal's other options use ("Lunch: "), so a saved dish reads like them. */
+export const mealPrefix = (d, reminder) => {
+  for (const id of reminder.actions?.choosePresetIds || []) {
+    const m = d.presets.find((p) => p.id === id)?.name.match(/^(breakfast|lunch|dinner):\s*/i);
+    if (m) return m[0];
+  }
+  return '';
+};
+
+/**
+ * "Something else" for a lunch/dinner: log your own dish as that meal, then everything else the
+ * reminder covers (water, supplements) and mark it done. `keep` also adds the dish to the meal's options.
+ */
+export function logCustomMeal(d, key, reminder, okey, item, keep = false) {
+  let food = { ...item, meal: reminder.id, presetId: null };
+  if (keep) {
+    const preset = { id: uid(), name: `${mealPrefix(d, reminder)}${item.name}`, detail: '', qty: item.qty, unit: item.unit, kcal: item.kcal, p: item.p, c: item.c, f: item.f };
+    d.presets.push(preset);
+    const r = d.reminders.find((x) => x.id === reminder.id);
+    if (r) r.actions = { ...r.actions, choosePresetIds: [...(r.actions?.choosePresetIds || []), preset.id] };
+    food = { ...food, name: preset.name, presetId: preset.id };
+  }
+  const entry = logFood(d, key, food);
+  runReminderActions(d, key, reminder, okey, entry.at);
+  return entry;
 }
 
 export function snooze(d, reminderId, okey, minutes = 10) {

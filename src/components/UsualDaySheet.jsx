@@ -1,11 +1,11 @@
 // "Log my usual day": your routine as a pre-ticked checklist. One press logs everything ticked.
 import { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, PenLine } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Sheet, cx, fmtNum } from './ui';
 import { reminderIcon } from './chrome';
-import { dayTimeline, isOccurrenceDone, mealLabel, presetLogged, reminderChoices } from '../lib/reminders';
+import { dayTimeline, isOccurrenceDone, mealEaten, mealLabel, presetLogged, reminderChoices } from '../lib/reminders';
 import { fmt12, uid } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -34,14 +34,15 @@ function buildPlan(state, dateKey, now) {
     }
     const choices = reminderChoices(rem, state.presets);
     if (!items.length && !choices.length) continue;
-    groups.push({ occ: o, rem, done, past: o.at <= now, items, choices, chosenLogged: choices.find((p) => presetLogged(day, p.id, state.presets))?.id });
+    const eaten = choices.length ? mealEaten(day, rem, state.presets) : null;
+    groups.push({ occ: o, rem, done, past: o.at <= now, items, choices, chosenLogged: eaten ? eaten.name : null });
   }
   return groups;
 }
 
 export default function UsualDaySheet({ open, onClose, dateKey }) {
   const { state, mutate, now, today } = useStore();
-  const { toast } = useApp();
+  const { toast, openMeal } = useApp();
   const key = dateKey || today;
   const groups = useMemo(() => (open ? buildPlan(state, key, now) : []), [open, state, key, now]);
 
@@ -164,7 +165,7 @@ export default function UsualDaySheet({ open, onClose, dateKey }) {
                 ))}
                 {g.choices.length > 0 && (
                   <div className="pt-1">
-                    <p className="mb-1.5 text-xs text-muted">{g.chosenLogged ? 'Meal already logged' : 'What did you eat?'}</p>
+                    <p className="mb-1.5 text-xs text-muted">{g.chosenLogged ? `Had ${g.chosenLogged}` : 'What did you eat?'}</p>
                     {!g.chosenLogged && (
                       <div className="flex flex-wrap gap-1.5">
                         {g.choices.map((p) => (
@@ -177,6 +178,16 @@ export default function UsualDaySheet({ open, onClose, dateKey }) {
                             {mealLabel(p.name)}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPicks({ ...picks, [g.occ.okey]: null });
+                            openMeal({ rem: g.rem, okey: g.occ.okey, dayKey: key });
+                          }}
+                          className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-accent/60 px-3 text-sm font-medium text-accent"
+                        >
+                          <PenLine size={14} /> Something else
+                        </button>
                       </div>
                     )}
                   </div>

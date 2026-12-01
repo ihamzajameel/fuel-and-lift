@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, PenLine, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Dot, NumInput, ProgressBar, Ring, ScreenHeader, TONES, cx, fmtNum } from '../components/ui';
@@ -9,7 +9,7 @@ import PhotoButton from '../components/PhotoButton';
 import SleepEditor from '../components/SleepEditor';
 import { reminderIcon } from '../components/chrome';
 import { dayTotals, fmtL, paceStatus, waterPaceTarget } from '../lib/nutrition';
-import { dayTimeline, describeActions, isOccurrenceDone, isOccurrenceMissed, mealLabel, presetLogged, reminderChoices } from '../lib/reminders';
+import { dayTimeline, describeActions, isOccurrenceDone, isOccurrenceMissed, mealEaten, mealLabel, reminderChoices } from '../lib/reminders';
 import { dailyScore, insights } from '../lib/coach';
 import { currentStreak } from '../lib/stats';
 import { nextDayIndex, sessionStats } from '../lib/workout';
@@ -217,7 +217,7 @@ function WaterCard({ tot }) {
 
 function PlanCard() {
   const { state, mutate, today, now } = useStore();
-  const { go, toast } = useApp();
+  const { go, toast, openMeal } = useApp();
   const start = state.settings.dayStartHour;
   const [open, setOpen] = useState(null);
 
@@ -242,8 +242,10 @@ function PlanCard() {
       state.reminders.filter((r) => r.enabled).flatMap((r) => [...(r.actions?.presetIds || []), ...(r.actions?.choosePresetIds || [])])
     );
     const routineNames = new Set(state.presets.filter((p) => routineIds.has(p.id)).map((p) => p.name.toLowerCase()));
+    const mealRems = new Set(state.reminders.filter((r) => r.enabled && r.actions?.choosePresetIds?.length).map((r) => r.id));
     for (const f of state.days[today]?.foods || []) {
-      const routine = f.presetId ? routineIds.has(f.presetId) : routineNames.has(String(f.name || '').toLowerCase());
+      // Your own dish logged as lunch/dinner ("Something else") shows under that meal, not as an extra.
+      const routine = (f.meal && mealRems.has(f.meal)) || (f.presetId ? routineIds.has(f.presetId) : routineNames.has(String(f.name || '').toLowerCase()));
       if (!routine) out.push({ okey: `food:${f.id}`, at: f.at || 0, extra: true, food: f });
     }
     return out.sort((a, b) => a.at - b.at);
@@ -327,7 +329,7 @@ function PlanCard() {
           const actions = describeActions(i.rem, state.presets, state.supplements);
           const choices = reminderChoices(i.rem, state.presets);
           // Once a lunch/dinner is logged, show what you had instead of the list of options.
-          const eaten = choices.find((p) => presetLogged(state.days[today], p.id, state.presets));
+          const eaten = choices.length ? mealEaten(state.days[today], i.rem, state.presets) : null;
           return (
             <li key={i.okey} className="relative flex gap-3">
               {idx < items.length - 1 && <span className="absolute top-10 bottom-0 left-[61px] w-px bg-line" aria-hidden />}
@@ -359,7 +361,7 @@ function PlanCard() {
                     </span>
                     {eaten && (
                       <span className="tnum mt-0.5 block text-xs text-muted">
-                        Had {mealLabel(eaten.name)} · {eaten.kcal} kcal · {eaten.p} g protein
+                        Had {eaten.name} · {eaten.kcal} kcal · {eaten.p} g protein
                       </span>
                     )}
                   </span>
@@ -367,7 +369,7 @@ function PlanCard() {
                 </button>
                 {isOpen && (
                   <div className="anim-fade mt-1 rounded-xl bg-surface-2 p-3">
-                    <p className="text-sm text-muted">{eaten ? `You had ${mealLabel(eaten.name)}: ${eaten.kcal} kcal, ${eaten.p} g protein.` : i.rem.body}</p>
+                    <p className="text-sm text-muted">{eaten ? `You had ${eaten.name}: ${eaten.kcal} kcal, ${eaten.p} g protein.` : i.rem.body}</p>
                     {!i.done && !i.missed && choices.length > 0 && (
                       <div className="mt-3">
                         <p className="mb-1.5 text-xs text-muted">What did you eat?</p>
@@ -384,6 +386,12 @@ function PlanCard() {
                               {`${mealLabel(p.name)} · ${p.kcal} kcal`}
                             </Button>
                           ))}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button size="sm" icon={PenLine} onClick={() => openMeal({ rem: i.rem, okey: i.okey, dayKey: today })} className="!border-accent/50 !text-accent">
+                            Something else
+                          </Button>
+                          <PhotoButton size="sm" label="Photo of it" onEstimate={(x) => openMeal({ rem: i.rem, okey: i.okey, dayKey: today, ...x })} />
                         </div>
                       </div>
                     )}

@@ -13,6 +13,7 @@ import {
   Moon,
   Footprints,
   Nut,
+  PenLine,
   Pill,
   Ruler,
   Salad,
@@ -118,6 +119,13 @@ export function ReminderBanner() {
                 <Utensils size={16} className="shrink-0" /> {mealLabel(p.name)}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => actOnBanner(b, 'custom')}
+              className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-accent/50 px-3.5 py-1.5 text-sm font-semibold text-accent"
+            >
+              <PenLine size={16} className="shrink-0" /> Something else
+            </button>
           </div>
         )}
         <div className="mt-3 flex flex-wrap gap-2">

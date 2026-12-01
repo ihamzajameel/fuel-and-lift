@@ -121,6 +121,7 @@ export function isOccurrenceDone(rem, occ, state) {
   if (!a.presetIds?.length && a.supplementIds?.length && a.supplementIds.every((s) => day.supps?.[s])) return true;
   if (a.openTab === 'train' && state.sessions.some((s) => s.date === occ.dayKey && !s.rest)) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets))) return true;
+  if (a.choosePresetIds?.length && !a.supplementIds?.length && mealFood(day, rem.id)) return true;
   if (a.sleepUsual && day.sleep?.hours) return true;
   if (a.stepsPrompt && day.steps != null) return true;
   return false;
@@ -128,6 +129,26 @@ export function isOccurrenceDone(rem, occ, state) {
 
 /** A meal choice's button label: "Lunch: Roti + Chana Daal" -> "Roti + Chana Daal". */
 export const mealLabel = (name) => String(name || '').replace(/^(breakfast|lunch|dinner):\s*/i, '');
+
+/** Your own dish logged as this reminder's meal via "Something else". */
+export const mealFood = (day, remId) => (day?.foods || []).find((f) => f.meal === remId) || null;
+
+/** What you had for a lunch/dinner reminder that day: one of its options, or your own dish. */
+export function mealEaten(day, rem, presets) {
+  const p = reminderChoices(rem, presets).find((x) => presetLogged(day, x.id, presets));
+  if (p) return { name: mealLabel(p.name), kcal: p.kcal, p: p.p };
+  const f = mealFood(day, rem.id);
+  return f ? { name: mealLabel(f.name), kcal: Math.round(f.kcal || 0), p: Math.round(f.p || 0), own: true } : null;
+}
+
+/** "Lunch" / "Dinner" for a meal reminder, from its options' names; else the reminder title. */
+export const mealName = (rem, presets) => {
+  for (const p of reminderChoices(rem, presets)) {
+    const m = p.name.match(/^(breakfast|lunch|dinner):/i);
+    if (m) return m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+  }
+  return rem.title;
+};
 
 /** The meals a reminder lets you pick from (lunch, dinner). */
 export const reminderChoices = (rem, presets) => (rem?.actions?.choosePresetIds || []).map((id) => presets.find((p) => p.id === id)).filter(Boolean);

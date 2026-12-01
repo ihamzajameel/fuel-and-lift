@@ -297,6 +297,19 @@ function ReminderSheet({ value, onClose }) {
               </Chip>
             ))}
           </div>
+          {r.actions.choosePresetIds && (
+            <>
+              <p className="mt-3 text-sm font-medium">Meal options</p>
+              <p className="mb-2 text-xs text-faint">When it fires you pick one of these, or “Something else”.</p>
+              <div className="flex flex-wrap gap-2">
+                {state.presets.map((p) => (
+                  <Chip key={p.id} active={r.actions.choosePresetIds.includes(p.id)} onClick={() => setA({ choosePresetIds: toggleIn(r.actions.choosePresetIds, p.id) })}>
+                    {p.name}
+                  </Chip>
+                ))}
+              </div>
+            </>
+          )}
           <Field label="Add water" className="mt-3">
             <NumInput value={r.actions.waterMl || ''} onChange={(v) => setA({ waterMl: v })} suffix="ml" placeholder="0" />
           </Field>

@@ -15,6 +15,7 @@ const empty = () => ({
   snoozes: [], // { remId, okey, at }
   tgOffset: 0,
   photos: {}, // pending photo estimates: id -> { fileId, hint, est, at, msgId }
+  mealFor: null, // "Something else" tapped on a lunch/dinner: { okey, at }. The next typed meal or photo counts as it.
   pushSubs: [], // Web Push subscriptions from the installed app
   devices: [], // extra linked devices: { keyHash, name, at }
   link: null, // pending device link code: { code, exp, attempts }

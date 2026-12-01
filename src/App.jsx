@@ -7,6 +7,7 @@ import Food from './screens/Food';
 import Train from './screens/Train';
 import Progress from './screens/Progress';
 import More from './screens/More';
+import FoodSheet from './components/FoodSheet';
 import { dueBetween, isOccurrenceDone, isOccurrenceMissed, occurrenceAt, reminderContent } from './lib/reminders';
 import { buzz, chime, showSystemNotification, unlockAudio } from './lib/notify';
 import * as ops from './lib/ops';
@@ -40,6 +41,9 @@ function Shell() {
   const [moreView, setMoreView] = useState('main');
   const [toastMsg, setToastMsg] = useState(null);
   const [banners, setBanners] = useState([]);
+  // "Something else" for a lunch/dinner: { rem, okey, dayKey, initial?, estimate?, open }
+  const [mealSheet, setMealSheet] = useState(null);
+  const openMeal = useCallback((m) => setMealSheet({ ...m, open: true }), []);
   const [timer, setTimer] = useState(() => {
     const t = readJSON(TIMER, null);
     return t && t.endAt > Date.now() - 5000 ? t : null;
@@ -213,13 +217,15 @@ function Shell() {
       } else if (what === 'train') {
         mutate((d) => ops.markDone(d, key, base));
         go('train');
+      } else if (what === 'custom' && rem) {
+        openMeal({ rem, okey: base, dayKey: key });
       } else if (what === 'today') {
         go('today');
         setTimeout(() => document.getElementById('steps-input')?.focus(), 400);
       }
       dismissBanner(b.okey);
     },
-    [mutate, toast, go, dismissBanner, latest]
+    [mutate, toast, go, dismissBanner, latest, openMeal]
   );
 
   const testReminder = useCallback(
@@ -233,8 +239,8 @@ function Shell() {
   );
 
   const app = useMemo(
-    () => ({ tab, go, moreView, setMoreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder }),
-    [tab, go, moreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder]
+    () => ({ tab, go, moreView, setMoreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder, openMeal }),
+    [tab, go, moreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder, openMeal]
   );
 
   const Screen = { today: Today, food: Food, train: Train, progress: Progress, more: More }[tab] || Today;
@@ -247,6 +253,15 @@ function Shell() {
         </div>
       </div>
       <ReminderBanner />
+      <FoodSheet
+        open={!!mealSheet?.open}
+        onClose={() => setMealSheet((m) => m && { ...m, open: false })}
+        mode="log"
+        dateKey={mealSheet?.dayKey || today}
+        meal={mealSheet}
+        initial={mealSheet?.initial}
+        estimate={mealSheet?.estimate}
+      />
       <RestTimer />
       <Toast />
       <TabBar />

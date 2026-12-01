@@ -62,9 +62,37 @@ const currentDay = (now = Date.now()) => logicalNow(now, st().tz, st().dayStartH
 const appUrl = () => st()?.appUrl || 'https://fit.fineradesk.com/';
 
 /** Preset events carry the meal's numbers so the app can log them even if that preset changed. */
-function presetEvent(presetId, day, at) {
+function presetEvent(presetId, day, at, extra = {}) {
   const p = (st()?.presets || []).find((x) => x.id === presetId);
-  return addEvent('preset', p ? { presetId, name: p.name, kcal: p.kcal, p: p.p, c: p.c, f: p.f, qty: p.qty, unit: p.unit } : { presetId }, day, at);
+  return addEvent('preset', { ...(p ? { presetId, name: p.name, kcal: p.kcal, p: p.p, c: p.c, f: p.f, qty: p.qty, unit: p.unit } : { presetId }), ...extra }, day, at);
+}
+
+/** "lunch" / "dinner" for a meal reminder, from its options' names ("Lunch: Rice Bowl"). */
+function mealWord(rem) {
+  for (const id of rem.actions?.choosePresetIds || []) {
+    const m = (st()?.presets || []).find((p) => p.id === id)?.name.match(/^(breakfast|lunch|dinner):/i);
+    if (m) return m[1].toLowerCase();
+  }
+  return rem.title;
+}
+
+/** The lunch/dinner waiting for its "Something else" dish: asked in the last 3 h and not logged or missed since. */
+function pendingMeal() {
+  const d = db();
+  const m = d.mealFor;
+  if (!m || Date.now() - m.at > 3 * 3600e3) return null;
+  const [remId, day] = m.okey.split('@');
+  const rem = (d.state?.reminders || []).find((r) => r.id === remId);
+  if (!rem || isDone(rem, m.okey, todayView(d, Date.now()))) return null;
+  return { rem, okey: m.okey, day, word: mealWord(rem) };
+}
+
+/** Count a logged dish as that meal: its water/supplements and done. Returns the extra events. */
+function finishMeal(meal) {
+  db().mealFor = null;
+  const evs = remindersActionsEvents(meal.rem, meal.day, meal.okey);
+  save();
+  return evs;
 }
 
 /**
@@ -200,6 +228,7 @@ async function sendReminder(rem, okey, snoozed = false) {
     const btns = choices
       .map((p) => ({ text: `🍽️ ${p.name.replace(/^(breakfast|lunch|dinner):\s*/i, '')}`, callback_data: `c|${p.id}|${okey}` }))
       .filter((b) => fits(b.callback_data));
+    if (choices.length && fits(`o|${okey}`)) btns.push({ text: '✏️ Something else', callback_data: `o|${okey}` });
     for (let i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
     const parts = describeActions(rem, s);
     const data = `l|${okey}`;
@@ -349,11 +378,23 @@ async function onText(msg, text) {
   }
   if (!parsed.length) {
     if (choices.length) return;
+    const waiting = pendingMeal();
+    if (waiting) return send(`🤔 Add the calories so I can log your ${esc(waiting.word)}, e.g. <code>${esc(text.slice(0, 40))} 600 kcal 30p</code>, or send a photo of it.`);
     return send(`🤔 I didn't get “${esc(text)}”.\n\n${HELP}`, kb(quickRows()));
   }
-  const events = parsed.map((r) => (r.type === 'preset' ? presetEvent(r.data.presetId, day) : addEvent(r.type, r.data, day)));
+  // After "✏️ Something else" on a lunch/dinner, the first dish in this message counts as that meal.
+  const mealAt = parsed.findIndex((r) => r.type === 'food' || r.type === 'preset');
+  const meal = mealAt >= 0 ? pendingMeal() : null;
+  const evDay = meal ? meal.day : day;
+  const events = parsed.map((r, i) => {
+    const tag = meal && i === mealAt ? { meal: meal.rem.id } : {};
+    return r.type === 'preset' ? presetEvent(r.data.presetId, evDay, undefined, tag) : addEvent(r.type, { ...r.data, ...tag }, evDay);
+  });
+  const extra = meal ? finishMeal(meal) : [];
+  events.push(...extra);
   const v = todayView(d, Date.now());
   const lines = [`✅ <b>Logged</b>`, ...parsed.map((r) => esc(r.label))];
+  if (meal) lines.push(`🍽️ Counted as your ${esc(meal.word)}${extra.length > 1 ? ` + ${esc(describeActions(meal.rem, s).join(' + '))}` : ''}`);
   if (unknown.length) lines.push(`\n🤔 Skipped: ${unknown.map(esc).join(', ')}`);
   lines.push('', shortStatus(v, s.targets || {}));
   const ids = events.map((e) => e.id).join(',');
@@ -450,6 +491,20 @@ async function onCallback(cq) {
     await markMessage(`✅ <i>Logged ${esc(p.name)} + ${esc(describeActions(rem, d.state).join(' + '))} at ${time}</i>\n${esc(shortStatus(v, d.state.targets || {}))}`);
     return answer('Logged ✅');
   }
+  if (kind === 'o') {
+    const okey = rest.join('|');
+    const rem = (d.state.reminders || []).find((r) => r.id === okey.split('@')[0]);
+    if (!rem) return answer('That reminder no longer exists');
+    d.mealFor = { okey, at: Date.now() };
+    save();
+    const word = mealWord(rem);
+    const also = describeActions(rem, d.state);
+    await send(
+      `✏️ What did you have for ${esc(word)}? Type it with calories, e.g. <code>chicken biryani 650 kcal 30p</code>, or send a photo of it.\n` +
+        `I'll count it as your ${esc(word)}${also.length ? ` and log ${esc(also.join(' + '))}` : ''}.`
+    );
+    return answer(`Tell me what you had for ${word}`);
+  }
   if (kind === 'ph' || kind === 'phx') {
     const pid = rest[0];
     const p = (d.photos || {})[pid];
@@ -463,25 +518,28 @@ async function onCallback(cq) {
     const mult = Number(rest[1]) || 1;
     const t = p.est.total;
     const preset = p.est.matched_preset_id && (d.state.presets || []).find((x) => x.id === p.est.matched_preset_id);
-    const day = currentDay();
+    const meal = pendingMeal();
+    const tag = meal ? { meal: meal.rem.id } : {};
+    const day = meal ? meal.day : currentDay();
     const r1 = (n) => Math.round(n * 10) / 10;
     const ev =
       preset && mult === 1 && Math.abs(preset.kcal - t.kcal) <= preset.kcal * 0.12
-        ? presetEvent(preset.id, day)
+        ? presetEvent(preset.id, day, undefined, tag)
         : addEvent(
             'food',
-            { name: `${p.est.meal_name}${mult !== 1 ? ` ×${mult}` : ''} 📸`, qty: mult, unit: 'serving', kcal: Math.round(t.kcal * mult), p: r1(t.protein_g * mult), c: r1(t.carbs_g * mult), f: r1(t.fat_g * mult) },
+            { name: `${p.est.meal_name}${mult !== 1 ? ` ×${mult}` : ''} 📸`, qty: mult, unit: 'serving', kcal: Math.round(t.kcal * mult), p: r1(t.protein_g * mult), c: r1(t.carbs_g * mult), f: r1(t.fat_g * mult), ...tag },
             day
           );
+    const extra = meal ? finishMeal(meal) : [];
     delete d.photos[pid];
     save();
     const v = todayView(d, Date.now());
     await tg('editMessageText', {
       chat_id: d.pair.chatId,
       message_id: cq.message.message_id,
-      text: `${photoText(p.est, false)}\n\n✅ <i>Logged${mult !== 1 ? ` ×${mult}` : ''} at ${time}</i>\n${esc(shortStatus(v, d.state.targets || {}))}`,
+      text: `${photoText(p.est, false)}\n\n✅ <i>Logged${mult !== 1 ? ` ×${mult}` : ''} at ${time}${meal ? ` as your ${esc(meal.word)}` : ''}</i>\n${esc(shortStatus(v, d.state.targets || {}))}`,
       parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `u|${ev.id}` }]] },
+      reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `u|${[ev, ...extra].map((e) => e.id).join(',')}` }]] },
     }).catch(() => {});
     return answer('Logged ✅');
   }

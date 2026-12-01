@@ -163,8 +163,10 @@ function applyOne(d, e, byId) {
       break;
     case 'preset': {
       const p = d.presets.find((pr) => pr.id === x.presetId);
-      if (p) ops.logPreset(d, day, p, id, e.at);
-      else if (x.name) ops.logFood(d, day, { name: x.name, qty: x.qty ?? 1, unit: x.unit || 'serving', kcal: x.kcal, p: x.p, c: x.c, f: x.f, id, at: e.at });
+      if (p) {
+        const entry = ops.logPreset(d, day, p, id, e.at);
+        if (x.meal) entry.meal = x.meal;
+      } else if (x.name) ops.logFood(d, day, { name: x.name, qty: x.qty ?? 1, unit: x.unit || 'serving', kcal: x.kcal, p: x.p, c: x.c, f: x.f, meal: x.meal, id, at: e.at });
       break;
     }
     case 'program': {
@@ -190,7 +192,7 @@ function applyOne(d, e, byId) {
       break;
     }
     case 'food':
-      ops.logFood(d, day, { name: x.name || 'Quick add', qty: x.qty ?? 1, unit: x.unit || 'serving', kcal: x.kcal, p: x.p, c: x.c, f: x.f, presetId: x.presetId, id, at: e.at });
+      ops.logFood(d, day, { name: x.name || 'Quick add', qty: x.qty ?? 1, unit: x.unit || 'serving', kcal: x.kcal, p: x.p, c: x.c, f: x.f, presetId: x.presetId, meal: x.meal, id, at: e.at });
       break;
     case 'supp':
       ops.setSupp(d, day, x.id, x.value !== false);

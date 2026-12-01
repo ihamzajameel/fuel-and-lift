@@ -6,6 +6,7 @@ import { Button, Chip, Field, NumInput, Sheet, TextInput, Toggle, cx } from './u
 import { UNITS, kcalFromMacros } from '../lib/nutrition';
 import * as ops from '../lib/ops';
 import { uid } from '../lib/time';
+import { describeActions, mealLabel, mealName, reminderChoices } from '../lib/reminders';
 
 const STEP = { g: 10, ml: 25, cup: 0.25, serving: 0.5 };
 const blank = { name: '', detail: '', qty: 1, unit: 'serving', kcal: '', p: '', c: '', f: '' };
@@ -14,8 +15,9 @@ const r1 = (n) => Math.round(n * 10) / 10;
 /**
  * mode: 'log' (new entry, optionally pre-filled from a preset/recent food and scalable),
  *       'edit' (existing log entry), 'preset' (create/edit a quick-log preset)
+ * meal: { rem, okey } = "Something else" for a lunch/dinner reminder: the dish counts as that meal.
  */
-export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKey, estimate }) {
+export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKey, estimate, meal }) {
   const { state, mutate } = useStore();
   const { toast } = useApp();
   const [f, setF] = useState(blank);
@@ -24,7 +26,7 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return setAsPreset(false); // closed: start the next open with the toggle off (no flash)
     const init = initial ? { ...blank, ...initial } : blank;
     setF({ ...init, kcal: init.kcal ?? '', p: init.p ?? '', c: init.c ?? '', f: init.f ?? '' });
     setBase(initial && mode === 'log' && Number(initial.qty) > 0 ? { ...init } : null);
@@ -55,6 +57,9 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
   const bump = (dir) => setQty(String(Math.max(0, r1((Number(f.qty) || 0) + dir * step))));
 
   const autoKcal = kcalFromMacros(f.p, f.c, f.f);
+  const mealRem = mode === 'log' && meal?.rem ? meal.rem : null;
+  const mealWord = mealRem ? mealName(mealRem, state.presets) : '';
+  const alsoLogs = mealRem ? describeActions(mealRem, state.presets, state.supplements) : [];
 
   const save = () => {
     if (!f.name.trim()) return setErr('Give it a name');
@@ -76,6 +81,9 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
         else d.presets.push(p);
       });
       toast(initial?.id ? 'Preset updated' : 'Preset added');
+    } else if (mealRem) {
+      mutate((d) => ops.logCustomMeal(d, dateKey, mealRem, meal.okey, item, asPreset));
+      toast(`${mealWord}: ${item.name} · ${item.kcal} kcal${asPreset ? '. Added to your options' : ''}`);
     } else {
       const entryId = mode === 'edit' ? initial.id : uid();
       const presetId = mode === 'edit' ? initial.presetId : null;
@@ -103,7 +111,7 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
     onClose();
   };
 
-  const title = mode === 'preset' ? (initial?.id ? 'Edit preset' : 'New preset') : mode === 'edit' ? 'Edit entry' : 'Log food';
+  const title = mealRem ? `${mealWord}: something else` : mode === 'preset' ? (initial?.id ? 'Edit preset' : 'New preset') : mode === 'edit' ? 'Edit entry' : 'Log food';
 
   return (
     <Sheet
@@ -114,7 +122,7 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
         <div className="flex gap-2">
           {(mode === 'edit' || (mode === 'preset' && initial?.id)) && <Button variant="danger" size="lg" icon={Trash2} onClick={remove} aria-label="Delete" />}
           <Button variant="primary" size="lg" className="flex-1" onClick={save}>
-            {mode === 'preset' ? 'Save preset' : mode === 'edit' ? 'Save changes' : 'Log it'}
+            {mode === 'preset' ? 'Save preset' : mode === 'edit' ? 'Save changes' : mealRem ? `Log as ${mealWord.toLowerCase()}` : 'Log it'}
           </Button>
         </div>
       }
@@ -141,7 +149,7 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
               set('name', e.target.value);
               setErr('');
             }}
-            placeholder="e.g. Grilled chicken + rice"
+            placeholder={mealRem ? 'e.g. Chicken biryani' : 'e.g. Grilled chicken + rice'}
             autoFocus={!initial}
             enterKeyHint="next"
           />
@@ -203,13 +211,24 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
           </button>
         )}
 
+        {mealRem && alsoLogs.length > 0 && <p className="text-xs text-muted">Also logs {alsoLogs.join(' + ')} and ticks off {mealWord.toLowerCase()}.</p>}
+
         {mode === 'log' && (
           <label className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-3">
-            <span>
-              <span className="block text-sm font-medium">Save as quick-log preset</span>
-              <span className="block text-xs text-muted">Adds a one-tap button on Today</span>
-            </span>
-            <Toggle checked={asPreset} onChange={setAsPreset} label="Save as preset" />
+            {mealRem ? (
+              <span>
+                <span className="block text-sm font-medium">Add to {mealWord.toLowerCase()} options</span>
+                <span className="block text-xs text-muted">
+                  One tap next time, next to {reminderChoices(mealRem, state.presets).map((p) => mealLabel(p.name)).join(', ') || 'your other meals'}
+                </span>
+              </span>
+            ) : (
+              <span>
+                <span className="block text-sm font-medium">Save as quick-log preset</span>
+                <span className="block text-xs text-muted">Adds a one-tap button on Today</span>
+              </span>
+            )}
+            <Toggle checked={asPreset} onChange={setAsPreset} label={mealRem ? `Add to ${mealWord.toLowerCase()} options` : 'Save as preset'} />
           </label>
         )}
       </div>
