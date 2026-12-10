@@ -2,7 +2,7 @@
 // Plan v2 (27 Nov 2026): lean bulk 74 → 80 kg while keeping belly fat down,
 // built around the real day: wake 10:30 AM, office 12–8:30 PM, gym ~10 PM, dinner at midnight, sleep 2 AM.
 
-export const PLAN_VERSION = 7;
+export const PLAN_VERSION = 8;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -73,6 +73,7 @@ export const DEFAULT_PRESETS = [
   { id: 'coffee', name: 'Black Coffee', detail: '1 cup, no sugar or milk', qty: 1, unit: 'cup', kcal: 5, p: 0.3, c: 0, f: 0 },
   { id: 'lunch', name: 'Lunch: Rice Bowl + Chicken Leg', detail: 'Estimate: ~1.5 cups rice + 1 leg piece', qty: 1, unit: 'serving', kcal: 650, p: 33, c: 75, f: 20 },
   { id: 'lunch-roti-chana', name: 'Lunch: Roti + Chana Daal', detail: '2 roti + 1 bowl chana daal', qty: 1, unit: 'serving', kcal: 490, p: 19, c: 73, f: 13 },
+  { id: 'lunch-roti-chicken', name: 'Lunch: Roti + Chicken', detail: '2 roti + 2 boti chicken curry', qty: 1, unit: 'serving', kcal: 470, p: 33, c: 48, f: 16 },
   { id: 'eggs', name: '2 Boiled Eggs (1 whole + 1 white)', detail: '6 PM snack', qty: 1, unit: 'serving', kcal: 90, p: 10, c: 1, f: 5 },
   { id: 'nuts', name: 'Mixed Nuts (½ handful)', detail: 'Almonds, cashews, pistachios ~20 g', qty: 20, unit: 'g', kcal: 115, p: 4, c: 5, f: 10 },
   { id: 'dates', name: '2 Dates', detail: 'Pre-gym fuel', qty: 2, unit: 'piece', kcal: 130, p: 1, c: 35, f: 0 },
@@ -102,13 +103,14 @@ const R = (id, title, time, body, icon, actions, extra = {}) => ({
 const MON_SAT = [1, 2, 3, 4, 5, 6];
 const SUNDAY_OFF = ['morning', 'water-1230', 'water-1930', 'preworkout', 'gym'];
 const CHECKIN_BODY = 'Before you eat or drink: weigh in, then measure waist (navel), chest and bicep. Reply e.g. "w 74.2, waist 33, chest 38.6, bicep 15.1".';
-const LUNCH_BODY = 'Rice bowl + chicken, or 2 roti + chana daal. Drink 500 ml water 30 min before or after.';
+const LUNCH_BODY_V6 = 'Rice bowl + chicken, or 2 roti + chana daal. Drink 500 ml water 30 min before or after.';
+const LUNCH_BODY = 'Rice bowl + chicken, 2 roti + chana daal, or 2 roti + chicken. Drink 500 ml water 30 min before or after.';
 
 export const DEFAULT_REMINDERS = [
   R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }, { days: MON_SAT }),
   R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
   R('coffee', 'Black coffee', '13:00', 'Your daily black coffee. At 1 PM it has worn off well before your 2 AM bedtime.', 'cup', { presetIds: ['coffee'] }),
-  R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana'] }),
+  R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana', 'lunch-roti-chicken'] }),
   R('eggs', '2 boiled eggs + Vitamin C', '18:00', '1 whole egg + 1 egg white, and 1 Vitamin C capsule.', 'egg', { presetIds: ['eggs'], supplementIds: ['vitc'] }),
   R('nuts', 'Nuts', '18:45', 'Half a handful: almonds, cashews, pistachios.', 'nut', { presetIds: ['nuts'] }),
   R('water-1930', '500 ml water before 8 PM', '19:30', 'Get it in before you leave the office.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
@@ -297,6 +299,20 @@ export const cloneProgram = (size) => {
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
 
+// ---------- Plan v8: 2 roti + chicken is a lunch option too ----------
+export function applyPlanV8(d) {
+  if (!d.presets.some((p) => p.id === 'lunch-roti-chicken')) {
+    const at = d.presets.findIndex((p) => p.id === 'lunch-roti-chana');
+    d.presets.splice(at >= 0 ? at + 1 : d.presets.length, 0, { ...DEFAULT_PRESETS.find((p) => p.id === 'lunch-roti-chicken') });
+  }
+  const r = d.reminders.find((x) => x.id === 'lunch');
+  const ids = r?.actions?.choosePresetIds;
+  if (ids?.length && !ids.includes('lunch-roti-chicken')) r.actions = { ...r.actions, choosePresetIds: [...ids, 'lunch-roti-chicken'] };
+  if (r && r.body === LUNCH_BODY_V6) r.body = LUNCH_BODY;
+  d.meta = { ...d.meta, plan: 8 };
+  return d;
+}
+
 // ---------- Plan v7: Sunday rest day (no shake, gym, pre-gym or office water reminders) ----------
 export function applyPlanV7(d) {
   for (const id of SUNDAY_OFF) {
@@ -319,7 +335,7 @@ export function applyPlanV6(d) {
   const a = r?.actions || {};
   if (r && !a.choosePresetIds?.length && (a.presetIds || []).includes('lunch')) {
     r.actions = { ...a, presetIds: a.presetIds.filter((id) => id !== 'lunch'), choosePresetIds: ['lunch', 'lunch-roti-chana'] };
-    if (r.body === 'Rice bowl + chicken. Drink 500 ml water 30 min before or after.') r.body = LUNCH_BODY;
+    if (r.body === 'Rice bowl + chicken. Drink 500 ml water 30 min before or after.') r.body = LUNCH_BODY_V6;
   }
   d.meta = { ...d.meta, plan: 6 };
   return d;

@@ -23,7 +23,7 @@ function buildPlan(state, dateKey, now) {
     const items = [];
     for (const pid of a.presetIds || []) {
       const p = presetById(pid);
-      if (p) items.push({ key: `${o.okey}|p|${pid}`, kind: 'preset', preset: p, label: p.name, sub: `${p.kcal} kcal · ${p.p} g P`, kcal: p.kcal, logged: presetLogged(day, pid, state.presets) });
+      if (p) items.push({ key: `${o.okey}|p|${pid}`, kind: 'preset', preset: p, label: p.name, sub: `${p.kcal} kcal · ${p.p} g P`, kcal: p.kcal, logged: presetLogged(day, pid, state.presets, rem.id) });
     }
     if (a.waterMl) items.push({ key: `${o.okey}|w`, kind: 'water', ml: Number(a.waterMl), label: `${a.waterMl} ml water`, sub: 'Water', kcal: 0, logged: !!day.done?.[o.okey] });
     for (const sid of a.supplementIds || []) {

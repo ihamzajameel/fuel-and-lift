@@ -87,6 +87,17 @@ function pendingMeal() {
   return { rem, okey: m.okey, day, word: mealWord(rem) };
 }
 
+/**
+ * The event for a known meal eaten as `meal` (the waiting lunch/dinner). One of that meal's own options is
+ * logged as itself; another meal's dish (dinner's Roti + Chicken at lunch) as a plain food, so it never ticks dinner.
+ */
+function mealPresetEvent(presetId, meal) {
+  const p = (st()?.presets || []).find((x) => x.id === presetId);
+  if (!p || (meal.rem.actions?.choosePresetIds || []).includes(presetId)) return presetEvent(presetId, meal.day, undefined, { meal: meal.rem.id });
+  const name = p.name.replace(/^(breakfast|lunch|dinner):\s*/i, '');
+  return addEvent('food', { name, qty: p.qty, unit: p.unit, kcal: p.kcal, p: p.p, c: p.c, f: p.f, meal: meal.rem.id }, meal.day);
+}
+
 /** Count a logged dish as that meal: its water/supplements and done. Returns the extra events. */
 function finishMeal(meal) {
   db().mealFor = null;
@@ -379,7 +390,18 @@ async function onText(msg, text) {
   if (!parsed.length) {
     if (choices.length) return;
     const waiting = pendingMeal();
+    if (waiting && visionEnabled()) {
+      const wait = await send(`🔍 Working out the calories for your ${esc(waiting.word)}…`);
+      return analyzePhoto({ fileId: null, hint: text.slice(0, 300), msgId: wait.message_id });
+    }
     if (waiting) return send(`🤔 Add the calories so I can log your ${esc(waiting.word)}, e.g. <code>${esc(text.slice(0, 40))} 600 kcal 30p</code>, or send a photo of it.`);
+    if (visionEnabled()) {
+      // Offer to estimate it as food: "chicken biryani" alone has no numbers to log.
+      const pid = crypto.randomBytes(4).toString('hex');
+      d.photos[pid] = { fileId: null, hint: text.slice(0, 300), est: null, at: Date.now(), msgId: null };
+      save();
+      return send(`🤔 I didn't get “${esc(text)}”. If it's something you ate, I can work out the calories.\n\n${HELP}`, kb([[{ text: '🔍 Estimate calories', callback_data: `et|${pid}` }], ...quickRows()]));
+    }
     return send(`🤔 I didn't get “${esc(text)}”.\n\n${HELP}`, kb(quickRows()));
   }
   // After "✏️ Something else" on a lunch/dinner, the first dish in this message counts as that meal.
@@ -387,8 +409,8 @@ async function onText(msg, text) {
   const meal = mealAt >= 0 ? pendingMeal() : null;
   const evDay = meal ? meal.day : day;
   const events = parsed.map((r, i) => {
-    const tag = meal && i === mealAt ? { meal: meal.rem.id } : {};
-    return r.type === 'preset' ? presetEvent(r.data.presetId, evDay, undefined, tag) : addEvent(r.type, { ...r.data, ...tag }, evDay);
+    if (meal && i === mealAt) return r.type === 'preset' ? mealPresetEvent(r.data.presetId, meal) : addEvent(r.type, { ...r.data, meal: meal.rem.id }, evDay);
+    return r.type === 'preset' ? presetEvent(r.data.presetId, evDay) : addEvent(r.type, r.data, evDay);
   });
   const extra = meal ? finishMeal(meal) : [];
   events.push(...extra);
@@ -468,14 +490,15 @@ async function onCallback(cq) {
   if (kind === 'p') {
     const p = (d.state.presets || []).find((x) => x.id === rest[0]);
     if (!p) return answer('That meal no longer exists');
-    const ev = presetEvent(p.id, currentDay());
+    const meal = pendingMeal();
+    const evs = meal ? [mealPresetEvent(p.id, meal), ...finishMeal(meal)] : [presetEvent(p.id, currentDay())];
     const v = todayView(d, Date.now());
     await tg('editMessageText', {
       chat_id: d.pair.chatId,
       message_id: cq.message.message_id,
-      text: `✅ <b>Logged</b>\n🍽️ ${esc(p.name)} (${p.kcal} kcal, ${p.p} g P)\n\n${esc(shortStatus(v, d.state.targets || {}))}`,
+      text: `✅ <b>Logged</b>\n🍽️ ${esc(p.name)} (${p.kcal} kcal, ${p.p} g P)${meal ? `\n🍽️ Counted as your ${esc(meal.word)}` : ''}\n\n${esc(shortStatus(v, d.state.targets || {}))}`,
       parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `u|${ev.id}` }]] },
+      reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `u|${evs.map((e) => e.id).join(',')}` }]] },
     }).catch(() => {});
     return answer('Logged ✅');
   }
@@ -505,6 +528,15 @@ async function onCallback(cq) {
     );
     return answer(`Tell me what you had for ${word}`);
   }
+  if (kind === 'et') {
+    const p = (d.photos || {})[rest[0]];
+    if (!p) return answer('That has expired. Type it again.');
+    delete d.photos[rest[0]];
+    save();
+    await answer('Working it out…');
+    await tg('editMessageText', { chat_id: d.pair.chatId, message_id: cq.message.message_id, text: '🔍 Working out the calories…' }).catch(() => {});
+    return analyzePhoto({ fileId: null, hint: p.hint, msgId: cq.message.message_id });
+  }
   if (kind === 'ph' || kind === 'phx') {
     const pid = rest[0];
     const p = (d.photos || {})[pid];
@@ -512,7 +544,7 @@ async function onCallback(cq) {
     if (kind === 'phx') {
       delete d.photos[pid];
       save();
-      await tg('editMessageText', { chat_id: d.pair.chatId, message_id: cq.message.message_id, text: `${photoText(p.est, false)}\n\n✖ <i>Discarded</i>`, parse_mode: 'HTML' }).catch(() => {});
+      await tg('editMessageText', { chat_id: d.pair.chatId, message_id: cq.message.message_id, text: `${photoText(p.est, false, !p.fileId)}\n\n✖ <i>Discarded</i>`, parse_mode: 'HTML' }).catch(() => {});
       return answer('Discarded');
     }
     const mult = Number(rest[1]) || 1;
@@ -522,14 +554,16 @@ async function onCallback(cq) {
     const tag = meal ? { meal: meal.rem.id } : {};
     const day = meal ? meal.day : currentDay();
     const r1 = (n) => Math.round(n * 10) / 10;
-    const ev =
-      preset && mult === 1 && Math.abs(preset.kcal - t.kcal) <= preset.kcal * 0.12
-        ? presetEvent(preset.id, day, undefined, tag)
-        : addEvent(
-            'food',
-            { name: `${p.est.meal_name}${mult !== 1 ? ` ×${mult}` : ''} 📸`, qty: mult, unit: 'serving', kcal: Math.round(t.kcal * mult), p: r1(t.protein_g * mult), c: r1(t.carbs_g * mult), f: r1(t.fat_g * mult), ...tag },
-            day
-          );
+    const close = preset && mult === 1 && Math.abs(preset.kcal - t.kcal) <= preset.kcal * 0.12;
+    const ev = close
+      ? meal
+        ? mealPresetEvent(preset.id, meal)
+        : presetEvent(preset.id, day)
+      : addEvent(
+          'food',
+          { name: `${p.est.meal_name}${mult !== 1 ? ` ×${mult}` : ''}${p.fileId ? ' 📸' : ''}`, qty: mult, unit: 'serving', kcal: Math.round(t.kcal * mult), p: r1(t.protein_g * mult), c: r1(t.carbs_g * mult), f: r1(t.fat_g * mult), ...tag },
+          day
+        );
     const extra = meal ? finishMeal(meal) : [];
     delete d.photos[pid];
     save();
@@ -537,7 +571,7 @@ async function onCallback(cq) {
     await tg('editMessageText', {
       chat_id: d.pair.chatId,
       message_id: cq.message.message_id,
-      text: `${photoText(p.est, false)}\n\n✅ <i>Logged${mult !== 1 ? ` ×${mult}` : ''} at ${time}${meal ? ` as your ${esc(meal.word)}` : ''}</i>\n${esc(shortStatus(v, d.state.targets || {}))}`,
+      text: `${photoText(p.est, false, !p.fileId)}\n\n✅ <i>Logged${mult !== 1 ? ` ×${mult}` : ''} at ${time}${meal ? ` as your ${esc(meal.word)}` : ''}</i>\n${esc(shortStatus(v, d.state.targets || {}))}`,
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `u|${[ev, ...extra].map((e) => e.id).join(',')}` }]] },
     }).catch(() => {});
@@ -580,10 +614,13 @@ async function downloadTelegramFile(fileId) {
   return { base64: buf.toString('base64'), mediaType, bytes: buf.length };
 }
 
-function photoText(est, footer = true) {
-  if (!est.is_food) return "🤔 That doesn't look like food. Send a photo of your meal, or type it, e.g. <code>chicken rice 550 kcal 45p</code>.";
+function photoText(est, footer = true, typed = false) {
+  if (!est.is_food)
+    return typed
+      ? "🤔 That doesn't sound like food. Describe the dish, e.g. <code>2 roti + 2 pieces chicken curry</code>, or send a photo."
+      : "🤔 That doesn't look like food. Send a photo of your meal, or type it, e.g. <code>chicken rice 550 kcal 45p</code>.";
   const t = est.total;
-  const lines = [`📸 <b>${esc(est.meal_name)}</b> <i>(${est.confidence} confidence)</i>`];
+  const lines = [`${typed ? '✏️' : '📸'} <b>${esc(est.meal_name)}</b> <i>(${est.confidence} confidence)</i>`];
   for (const i of est.items) lines.push(`• ${esc(i.name)}, ${esc(i.portion)}: ${n0(i.kcal)} kcal · ${i.protein_g}P · ${i.carbs_g}C · ${i.fat_g}F`);
   lines.push(`<b>Total: ${n0(t.kcal)} kcal · ${t.protein_g} g protein · ${t.carbs_g} g carbs · ${t.fat_g} g fat</b>`);
   if (est.tip) lines.push(`💡 ${esc(est.tip)}`);
@@ -591,13 +628,17 @@ function photoText(est, footer = true) {
   return lines.join('\n');
 }
 
+/** Estimate a meal photo, or with no `fileId` a typed description (`hint`), into message `msgId`. */
 async function analyzePhoto({ fileId, hint, msgId }) {
   const d = db();
   const chat_id = d.pair.chatId;
   try {
     tg('sendChatAction', { chat_id, action: 'typing' }).catch(() => {});
-    const img = await downloadTelegramFile(fileId);
-    if (img.bytes > 5 * 1024 * 1024) throw new Error('the photo is larger than 5 MB');
+    let img = {};
+    if (fileId) {
+      img = await downloadTelegramFile(fileId);
+      if (img.bytes > 5 * 1024 * 1024) throw new Error('the photo is larger than 5 MB');
+    }
     const est = await estimateMeal({ ...img, hint, presets: d.state?.presets });
     const pid = crypto.randomBytes(4).toString('hex');
     const rows = est.is_food
@@ -613,11 +654,12 @@ async function analyzePhoto({ fileId, hint, msgId }) {
       : [];
     if (est.is_food) d.photos[pid] = { fileId, hint, est, at: Date.now(), msgId };
     save();
-    await tg('editMessageText', { chat_id, message_id: msgId, text: photoText(est), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
-    log('photo estimate', est.total.kcal, 'kcal', JSON.stringify(est.usage));
+    await tg('editMessageText', { chat_id, message_id: msgId, text: photoText(est, true, !fileId), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
+    log(fileId ? 'photo estimate' : 'text estimate', est.total.kcal, 'kcal', JSON.stringify(est.usage));
   } catch (e) {
-    log('photo error', e.message);
-    await tg('editMessageText', { chat_id, message_id: msgId, text: `⚠️ Couldn't analyse that photo (${esc(e.message)}). Try again, or type the meal.`, parse_mode: 'HTML' }).catch(() => {});
+    log('estimate error', e.message);
+    const what = fileId ? 'that photo' : 'that meal';
+    await tg('editMessageText', { chat_id, message_id: msgId, text: `⚠️ Couldn't analyse ${what} (${esc(e.message)}). Try again, or type it with calories, e.g. <code>chicken rice 550 kcal 45p</code>.`, parse_mode: 'HTML' }).catch(() => {});
   }
 }
 
@@ -753,7 +795,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (route === 'POST /api/estimate') {
       if (!visionEnabled()) return reply(req, res, 503, { error: 'vision_not_configured' });
-      const { image, mediaType, hint } = await readJson(req, 7 * 1024 * 1024);
+      const { image, mediaType, hint, text } = await readJson(req, 7 * 1024 * 1024);
+      // A typed description ("2 roti + chicken curry") instead of a photo.
+      if (!image && typeof text === 'string') {
+        const desc = text.trim().slice(0, 300);
+        if (desc.length < 2) return reply(req, res, 400, { error: 'bad_text' });
+        const est = await estimateMeal({ hint: desc, presets: db().state?.presets });
+        log('app text estimate', est.total.kcal, 'kcal', JSON.stringify(est.usage));
+        return reply(req, res, 200, { estimate: est });
+      }
       if (typeof image !== 'string' || !/^image\/(jpeg|png|webp)$/.test(mediaType || '')) return reply(req, res, 400, { error: 'bad_image' });
       const est = await estimateMeal({ base64: image, mediaType, hint: String(hint || '').slice(0, 300), presets: db().state?.presets });
       log('app photo estimate', est.total.kcal, 'kcal', JSON.stringify(est.usage));

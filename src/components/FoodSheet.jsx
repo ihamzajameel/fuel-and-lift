@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calculator, Minus, Plus, Trash2 } from 'lucide-react';
+import { Calculator, LoaderCircle, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Chip, Field, NumInput, Sheet, TextInput, Toggle, cx } from './ui';
@@ -7,6 +7,7 @@ import { UNITS, kcalFromMacros } from '../lib/nutrition';
 import * as ops from '../lib/ops';
 import { uid } from '../lib/time';
 import { describeActions, mealLabel, mealName, reminderChoices } from '../lib/reminders';
+import { botApi } from '../lib/sync';
 
 const STEP = { g: 10, ml: 25, cup: 0.25, serving: 0.5 };
 const blank = { name: '', detail: '', qty: 1, unit: 'serving', kcal: '', p: '', c: '', f: '' };
@@ -24,6 +25,10 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
   const [base, setBase] = useState(null);
   const [asPreset, setAsPreset] = useState(false);
   const [err, setErr] = useState('');
+  // Estimate shown above the form: from a photo (prop) or from the typed name (✨ Estimate).
+  const [est, setEst] = useState(null);
+  const [estFrom, setEstFrom] = useState('photo');
+  const [estBusy, setEstBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return setAsPreset(false); // closed: start the next open with the toggle off (no flash)
@@ -32,7 +37,38 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
     setBase(initial && mode === 'log' && Number(initial.qty) > 0 ? { ...init } : null);
     setAsPreset(false);
     setErr('');
-  }, [open, initial, mode]);
+    setEst(estimate || null);
+    setEstFrom('photo');
+  }, [open, initial, mode, estimate]);
+
+  /** Fill the form with numbers (portion scaling stays on, so ½ or 2× still works). */
+  const fill = (x) => {
+    const v = { ...f, ...x, kcal: x.kcal ?? '', p: x.p ?? '', c: x.c ?? '', f: x.f ?? '' };
+    setF(v);
+    setBase({ ...v });
+    setErr('');
+  };
+
+  // ✨ Estimate: Claude on your bot works out calories & macros from what you typed.
+  const estimateFromName = async () => {
+    const text = f.name.trim();
+    const tg = state.meta.tg || {};
+    if (text.length < 3) return setErr('Type what you ate first, e.g. 2 roti + 2 pieces chicken curry');
+    if (!tg.paired || !tg.url) return toast('Estimating runs on your bot. Connect Telegram first (More → Reminders).');
+    setEstBusy(true);
+    try {
+      const { estimate: e } = await botApi(tg.url, '/api/estimate', { method: 'POST', body: { text }, timeout: 45000 });
+      if (!e.is_food) return toast("That doesn't sound like food. Try describing the dish.");
+      const t = e.total;
+      fill({ name: text, qty: 1, unit: 'serving', kcal: t.kcal, p: t.protein_g, c: t.carbs_g, f: t.fat_g });
+      setEst(e);
+      setEstFrom('text');
+    } catch (e) {
+      toast(e.code === 'vision_not_configured' ? 'Estimating needs the API key on the bot server.' : `Couldn't estimate it: ${e.message}`);
+    } finally {
+      setEstBusy(false);
+    }
+  };
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const setMacro = (k, v) => {
@@ -60,6 +96,21 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
   const mealRem = mode === 'log' && meal?.rem ? meal.rem : null;
   const mealWord = mealRem ? mealName(mealRem, state.presets) : '';
   const alsoLogs = mealRem ? describeActions(mealRem, state.presets, state.supplements) : [];
+  // At lunch, your dinners (and the other way round): one tap fills in a meal you already know the numbers for.
+  const otherMeals = (() => {
+    if (!mealRem) return [];
+    const own = new Set(reminderChoices(mealRem, state.presets).map((p) => mealLabel(p.name).toLowerCase()));
+    const seen = new Set();
+    return state.reminders
+      .filter((r) => r.id !== mealRem.id && r.actions?.choosePresetIds?.length)
+      .flatMap((r) => reminderChoices(r, state.presets))
+      .filter((p) => {
+        const k = mealLabel(p.name).toLowerCase();
+        if (own.has(k) || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+  })();
 
   const save = () => {
     if (!f.name.trim()) return setErr('Give it a name');
@@ -128,17 +179,38 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
       }
     >
       <div className="space-y-4">
-        {estimate && (
+        {otherMeals.length > 0 && (
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Had one of your other meals?</span>
+            <div className="flex flex-wrap gap-2">
+              {otherMeals.map((p) => (
+                <Chip
+                  key={p.id}
+                  active={f.name === mealLabel(p.name) && Number(f.kcal) === p.kcal}
+                  onClick={() => {
+                    fill({ name: mealLabel(p.name), qty: p.qty, unit: p.unit, kcal: p.kcal, p: p.p, c: p.c, f: p.f });
+                    setEst(null);
+                  }}
+                >
+                  {mealLabel(p.name)} <span className="text-faint">· {p.kcal}</span>
+                </Chip>
+              ))}
+            </div>
+          </div>
+        )}
+        {est && (
           <div className="rounded-xl border border-water/30 bg-water/10 p-3 text-sm">
-            <p className="font-semibold">📸 Estimated from your photo · {estimate.confidence} confidence</p>
+            <p className="font-semibold">
+              {estFrom === 'text' ? '✨ Estimated from what you typed' : '📸 Estimated from your photo'} · {est.confidence} confidence
+            </p>
             <ul className="mt-1.5 space-y-0.5 text-muted">
-              {estimate.items.map((i, n) => (
+              {est.items.map((i, n) => (
                 <li key={n} className="tnum">
                   {i.name}, {i.portion}: {i.kcal} kcal · {i.protein_g}P · {i.carbs_g}C · {i.fat_g}F
                 </li>
               ))}
             </ul>
-            {estimate.tip && <p className="mt-1.5 text-muted">💡 {estimate.tip}</p>}
+            {est.tip && <p className="mt-1.5 text-muted">💡 {est.tip}</p>}
             <p className="mt-1.5 text-xs text-faint">Adjust the portion or numbers below if it's off, then log.</p>
           </div>
         )}
@@ -149,11 +221,20 @@ export default function FoodSheet({ open, onClose, mode = 'log', initial, dateKe
               set('name', e.target.value);
               setErr('');
             }}
-            placeholder={mealRem ? 'e.g. Chicken biryani' : 'e.g. Grilled chicken + rice'}
-            autoFocus={!initial}
-            enterKeyHint="next"
+            placeholder={mealRem ? 'e.g. 2 roti + 2 pieces chicken curry' : 'e.g. Grilled chicken + rice'}
+            autoFocus={!initial && !mealRem}
+            enterKeyHint="done"
+            onKeyDown={(e) => e.key === 'Enter' && f.kcal === '' && f.p === '' && estimateFromName()}
           />
           {err && <span className="mt-1 block text-sm text-danger">{err}</span>}
+          {mode !== 'edit' && (
+            <div className="mt-2 flex items-center gap-2">
+              <Button size="sm" icon={estBusy ? LoaderCircle : Sparkles} disabled={estBusy} onClick={estimateFromName} className={cx('!border-accent/50 !text-accent', estBusy && '[&_svg]:animate-spin')}>
+                {estBusy ? 'Estimating…' : 'Estimate'}
+              </Button>
+              <span className="text-xs text-faint">Don't know the numbers? Type what you ate and tap Estimate.</span>
+            </div>
+          )}
         </Field>
 
         {mode === 'preset' && (

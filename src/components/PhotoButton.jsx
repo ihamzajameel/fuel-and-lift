@@ -38,7 +38,7 @@ export default function PhotoButton({ onEstimate, size = 'sm', className, label 
     setBusy(true);
     try {
       const image = await toJpeg(file);
-      const { estimate: est } = await botApi(tg.url, '/api/estimate', { method: 'POST', body: { image, mediaType: 'image/jpeg' } });
+      const { estimate: est } = await botApi(tg.url, '/api/estimate', { method: 'POST', body: { image, mediaType: 'image/jpeg' }, timeout: 45000 });
       if (!est.is_food) return toast("That doesn't look like food. Try another photo.");
       const t = est.total;
       onEstimate({ initial: { name: est.meal_name, qty: 1, unit: 'serving', kcal: t.kcal, p: t.protein_g, c: t.carbs_g, f: t.fat_g }, estimate: est });

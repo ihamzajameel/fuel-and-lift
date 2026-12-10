@@ -1,4 +1,4 @@
-// Meal photo → nutrition estimate with Claude (vision + structured JSON output).
+// Meal photo or typed description → nutrition estimate with Claude (structured JSON output).
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ const Macro = {
 };
 
 export const MealEstimate = z.object({
-  is_food: z.boolean().describe('False if the photo does not show food or drink'),
+  is_food: z.boolean().describe('False if the photo or description is not food or drink'),
   meal_name: z.string().describe('Short name for the log, e.g. "Chicken karahi + 2 roti"'),
   items: z.array(z.object({ name: z.string(), portion: z.string().describe('e.g. "2 pieces", "1 cup (200 g)"'), ...Macro })),
   total: z.object(Macro),
@@ -26,15 +26,17 @@ export const MealEstimate = z.object({
   tip: z.string().describe('One short practical note for a lean bulk, or an empty string'),
 });
 
-const SYSTEM = `You estimate the nutrition of meals from photos for a personal food log.
+const SYSTEM = `You estimate the nutrition of meals from photos or short typed descriptions for a personal food log.
 The user is a 31-year-old man in Dubai on a lean bulk (about 2,850 kcal and 160 g protein a day). He mostly eats Pakistani, Indian and Gulf home food: roti, rice, daal, chicken or mutton curry (served as "boti" pieces), biryani, eggs, laban, dates, nuts and a large morning protein shake.
 Judge portions from visual cues such as plate and bowl size, cutlery, hands and packaging. Count cooking oil and ghee realistically, since it is the most commonly underestimated part of curries.
-If the photo matches one of his usual meals, set matched_preset_id to its id and stay close to its numbers unless the photo clearly shows a different portion.
+With no photo, estimate from his description, assuming typical home portions for anything he does not quantify (a roti is one medium chapati, a piece of chicken or mutton is one curry boti).
+If the meal matches one of his usual meals, set matched_preset_id to its id and stay close to its numbers unless he clearly ate a different portion.
 His own note about the photo, when given, overrides what you see (for example "3 roti" or "half eaten").
-Keep the items list to what is visible, with totals equal to the sum of the items.`;
+Keep the items list to what he ate, with totals equal to the sum of the items.`;
 
 /**
- * @param {{ base64: string, mediaType: string, hint?: string, presets?: object[] }} input
+ * With a photo, `hint` is his note about it. Without one, `hint` is his description of the meal.
+ * @param {{ base64?: string, mediaType?: string, hint?: string, presets?: object[] }} input
  * @returns {Promise<z.infer<typeof MealEstimate>>}
  */
 export async function estimateMeal({ base64, mediaType, hint, presets = [] }) {
@@ -50,17 +52,19 @@ export async function estimateMeal({ base64, mediaType, hint, presets = [] }) {
     messages: [
       {
         role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-          {
-            type: 'text',
-            text: `His usual meals:\n${usual || '(none)'}\n\n${hint ? `His note about this photo: "${hint}"` : 'No note.'}\n\nEstimate this meal.`,
-          },
-        ],
+        content: base64
+          ? [
+              { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+              {
+                type: 'text',
+                text: `His usual meals:\n${usual || '(none)'}\n\n${hint ? `His note about this photo: "${hint}"` : 'No note.'}\n\nEstimate this meal.`,
+              },
+            ]
+          : [{ type: 'text', text: `His usual meals:\n${usual || '(none)'}\n\nNo photo. What he ate: "${hint}"\n\nEstimate this meal.` }],
       },
     ],
   });
-  if (response.stop_reason === 'refusal') throw new Error('The model declined to analyse this photo.');
+  if (response.stop_reason === 'refusal') throw new Error(`The model declined to analyse this ${base64 ? 'photo' : 'meal'}.`);
   if (response.stop_reason === 'max_tokens' || !response.parsed_output) throw new Error('Could not read an estimate from the response.');
   const est = response.parsed_output;
   const r = (n) => Math.max(0, Math.round(Number(n) || 0));

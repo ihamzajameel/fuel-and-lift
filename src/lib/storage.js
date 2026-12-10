@@ -1,4 +1,4 @@
-import { applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, ensureWeeklySplit, makeDefaultState } from './defaults';
+import { applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, ensureWeeklySplit, makeDefaultState } from './defaults';
 import { dayKey } from './time';
 
 export const STORAGE_KEY = 'fuel-lift:v1';
@@ -33,6 +33,7 @@ export function migrate(raw) {
   if (out.meta.plan < 5) applyPlanV5(out);
   if (out.meta.plan < 6) applyPlanV6(out);
   if (out.meta.plan < 7) applyPlanV7(out);
+  if (out.meta.plan < 8) applyPlanV8(out);
   return out;
 }
 

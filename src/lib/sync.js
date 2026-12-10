@@ -33,12 +33,12 @@ export function deviceKey() {
 
 const clean = (url) => String(url || '').trim().replace(/\/+$/, '');
 
-export async function botApi(url, path, { method = 'GET', body, auth = true } = {}) {
+export async function botApi(url, path, { method = 'GET', body, auth = true, timeout = 15000 } = {}) {
   const r = await fetch(`${clean(url)}${path}`, {
     method,
     headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(auth ? { authorization: `Bearer ${deviceKey()}` } : {}) },
     body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(timeout),
   });
   let j = {};
   try {
@@ -125,7 +125,8 @@ export function buildSnapshot(state, today) {
     today: {
       key: today,
       totals: dayTotals(day),
-      presetIds: [...new Set((day.foods || []).map((f) => f.presetId).filter(Boolean))],
+      // Dishes logged as a lunch/dinner are covered by that reminder's done mark, so they don't tick other meals.
+      presetIds: [...new Set((day.foods || []).filter((f) => !f.meal).map((f) => f.presetId).filter(Boolean))],
       supps: day.supps || {},
       done: Object.keys(day.done || {}),
       missed: Object.keys(day.missed || {}),

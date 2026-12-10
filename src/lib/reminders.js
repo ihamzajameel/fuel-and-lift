@@ -105,10 +105,15 @@ export function routineConsistency(state, todayKey, n = 30) {
     .filter((x) => x.total > 0);
 }
 
-/** Was this preset eaten that day? Also matches a copy logged by name only (bot corrections, older logs). */
-export function presetLogged(day, pid, presets) {
+/**
+ * Was this preset eaten that day? Also matches a copy logged by name only (bot corrections, older logs).
+ * With `remId`, a dish logged as a different meal doesn't count (dinner's Roti + Chicken eaten at lunch isn't dinner).
+ */
+export function presetLogged(day, pid, presets, remId) {
   const name = presets?.find((p) => p.id === pid)?.name?.toLowerCase();
-  return (day?.foods || []).some((f) => f.presetId === pid || (!f.presetId && name && String(f.name || '').toLowerCase() === name));
+  return (day?.foods || []).some(
+    (f) => (!remId || !f.meal || f.meal === remId) && (f.presetId === pid || (!f.presetId && name && String(f.name || '').toLowerCase() === name))
+  );
 }
 
 /** Is this reminder occurrence already satisfied by what's been logged? */
@@ -117,10 +122,10 @@ export function isOccurrenceDone(rem, occ, state) {
   if (!day) return false;
   if (day.done?.[occ.okey]) return true;
   const a = rem.actions || {};
-  if (a.presetIds?.length && a.presetIds.some((id) => presetLogged(day, id, state.presets))) return true;
+  if (a.presetIds?.length && a.presetIds.some((id) => presetLogged(day, id, state.presets, rem.id))) return true;
   if (!a.presetIds?.length && a.supplementIds?.length && a.supplementIds.every((s) => day.supps?.[s])) return true;
   if (a.openTab === 'train' && state.sessions.some((s) => s.date === occ.dayKey && !s.rest)) return true;
-  if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets))) return true;
+  if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets, rem.id))) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && mealFood(day, rem.id)) return true;
   if (a.sleepUsual && day.sleep?.hours) return true;
   if (a.stepsPrompt && day.steps != null) return true;
@@ -135,7 +140,7 @@ export const mealFood = (day, remId) => (day?.foods || []).find((f) => f.meal ==
 
 /** What you had for a lunch/dinner reminder that day: one of its options, or your own dish. */
 export function mealEaten(day, rem, presets) {
-  const p = reminderChoices(rem, presets).find((x) => presetLogged(day, x.id, presets));
+  const p = reminderChoices(rem, presets).find((x) => presetLogged(day, x.id, presets, rem.id));
   if (p) return { name: mealLabel(p.name), kcal: p.kcal, p: p.p };
   const f = mealFood(day, rem.id);
   return f ? { name: mealLabel(f.name), kcal: Math.round(f.kcal || 0), p: Math.round(f.p || 0), own: true } : null;
