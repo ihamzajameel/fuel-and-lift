@@ -34,6 +34,7 @@ function initialTab() {
   const q = new URLSearchParams(location.search);
   const go = q.get('go');
   if (['today', 'food', 'train', 'hair', 'progress', 'more'].includes(go)) return go;
+  if (go === 'hair-start') return 'hair'; // Telegram link: opens guided mode (see Hair)
   return sessionStorage.getItem('fuel-lift:tab') || 'today';
 }
 

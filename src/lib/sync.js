@@ -93,9 +93,9 @@ function hairForBot(rem, state, today) {
   return Array.from({ length: 7 }, (_, i) => addDays(today, i))
     .filter((k) => occurrencesForDay(rem, k, startHour, true).length)
     .map((k) => {
-      const c = hairReminder(k, { coloredAt: state.settings.hairColoredAt, startHour, now: occurrenceAt(k, rem.time, startHour) });
+      const c = hairReminder(state, k, occurrenceAt(k, rem.time, startHour));
       const dow = parseYmd(k).getDay();
-      return { ...rem, id: `${rem.id}-${dow}`, title: c.title, body: `${c.list}\n\nTimers and drawings: ${location.origin}${location.pathname}?go=hair`, days: [dow] };
+      return { ...rem, id: `${rem.id}-${dow}`, title: c.title, body: `${c.list}\n\nStep by step with timers: ${location.origin}${location.pathname}?go=hair-start`, days: [dow] };
     });
 }
 

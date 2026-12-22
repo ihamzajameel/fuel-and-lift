@@ -1,6 +1,6 @@
 import { addDays, dayKey, fromMin, parseYmd, toMin } from './time';
 import { dayTotals, fmtL, waterPaceTarget } from './nutrition';
-import { hairProgress, hairReminder, hairSteps } from './hair';
+import { hairDay, hairReminder } from './hair';
 
 /** All clock times a reminder fires at, in logical-day order. */
 export function slotTimes(rem, startHour = 4) {
@@ -65,14 +65,12 @@ export function nextOccurrence(reminders, nowMs, startHour = 4) {
   return null;
 }
 
-const hairOpts = (state) => ({ coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour });
-
 /**
  * Title/body for a reminder; hydration includes live pacing numbers, hair the steps for that weekday
  * (`key`: the reminder's day, today by default).
  */
 export function reminderContent(rem, state, nowMs = Date.now(), key = dayKey(new Date(nowMs), state.settings.dayStartHour)) {
-  if (rem.dynamic === 'hair') return hairReminder(key, { ...hairOpts(state), now: nowMs });
+  if (rem.dynamic === 'hair') return hairReminder(state, key, nowMs);
   if (rem.dynamic === 'water') {
     const start = state.settings.dayStartHour;
     const drank = dayTotals(state.days[dayKey(new Date(nowMs), start)]).water;
@@ -134,7 +132,7 @@ export function isOccurrenceDone(rem, occ, state) {
   if (a.openTab === 'train' && state.sessions.some((s) => s.date === occ.dayKey && !s.rest)) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets, rem.id))) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && mealFood(day, rem.id)) return true;
-  if (rem.dynamic === 'hair' && hairProgress(hairSteps(occ.dayKey, hairOpts(state)), day.hair).complete) return true;
+  if (rem.dynamic === 'hair' && hairDay(state, occ.dayKey).complete) return true;
   if (a.sleepUsual && day.sleep?.hours) return true;
   if (a.stepsPrompt && day.steps != null) return true;
   return false;

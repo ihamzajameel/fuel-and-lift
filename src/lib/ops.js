@@ -62,6 +62,24 @@ export function toggleHairStep(d, key, stepId) {
   else day.hair[stepId] = Date.now();
 }
 
+/** Replace the day's hair ticks: { stepId: time }. */
+export function setHairTicks(d, key, ticks) {
+  ensureDay(d, key).hair = { ...ticks };
+}
+
+/** Do another routine that day (null = back to the usual one). */
+export function setHairType(d, key, type) {
+  const day = ensureDay(d, key);
+  if (type) day.hairType = type;
+  else delete day.hairType;
+}
+
+/** Take back a "Done" given from the hair reminder. */
+export function clearHairDone(d, key) {
+  const day = ensureDay(d, key);
+  for (const k of Object.keys(day.done)) if (k.startsWith('hair@')) delete day.done[k];
+}
+
 /** Tick/untick a supplement. If you track stock, each tick uses one dose and an untick gives it back. */
 export function setSupp(d, key, suppId, val) {
   const day = ensureDay(d, key);

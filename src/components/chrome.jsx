@@ -201,7 +201,7 @@ export function RestTimer() {
 
   return (
     <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+64px)] z-30 px-3 pb-2">
-      <div className={cx('anim-slide-up mx-auto max-w-lg overflow-hidden rounded-2xl border shadow-2xl shadow-black/40', finished ? 'border-accent bg-accent/15' : 'border-line bg-surface-2')}>
+      <div className={cx('anim-slide-up mx-auto max-w-lg overflow-hidden rounded-2xl border shadow-2xl shadow-black/40', finished ? 'border-accent bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface-2))]' : 'border-line bg-surface-2')}>
         <div className="h-1 bg-surface-3">
           <div className={cx('h-full transition-[width] duration-300', finished ? 'bg-accent' : 'bg-lift')} style={{ width: `${pct}%` }} />
         </div>

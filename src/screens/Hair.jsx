@@ -1,31 +1,61 @@
-import { useRef, useState } from 'react';
-import { Check, Droplets, Palette, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Palette, Play, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
-import { Button, Card, ScreenHeader, TONES, cx } from '../components/ui';
+import { Button, Card, Chip, ScreenHeader, TONES, cx } from '../components/ui';
 import BlowDryGuide from '../components/BlowDryGuide';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, hairMarkedDone, hairProgress, hairSteps, hairType, nextColoring, skipReason } from '../lib/hair';
-import { WEEKDAYS, addDays, daysBetween, fmtShortDate, parseYmd, ymd } from '../lib/time';
+import HairGuided from '../components/HairGuided';
+import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, hairDay, skipReason } from '../lib/hair';
+import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
-const fmtTimer = (sec) => (sec % 60 ? `${sec} s` : sec === 60 ? '60 s' : `${sec / 60} min`);
+const fmtTimer = (sec) => (sec > 60 ? `${sec / 60} min` : `${sec} s`);
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function Hair() {
   const { state, mutate, today, now } = useStore();
-  const { startRest } = useApp();
+  const { startRest, toast } = useApp();
   const [picked, setPicked] = useState(null); // a day of this week; null = today
+  const [guided, setGuided] = useState(() => new URLSearchParams(location.search).get('go') === 'hair-start');
+  const [swapping, setSwapping] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const guide = useRef(null);
+  const closeGuided = useCallback(() => setGuided(false), []);
   const key = picked || today;
   const isToday = key === today;
-  const opts = { coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour, now };
-  const stepsFor = (k) => hairSteps(k, opts);
-  const type = HAIR_TYPES[hairType(key)];
-  const steps = stepsFor(key);
-  const ticks = state.days[key]?.hair || {};
-  const prog = hairProgress(steps, ticks);
+  const canTick = key <= today; // forgot to tick yesterday? you still can
+  const day = hairDay(state, key, now);
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const due = coloringDue(state, today);
+
+  // Opened from the Telegram link: a reload shouldn't start the steps again.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('go') === 'hair-start') history.replaceState(null, '', `${location.pathname}?go=hair`);
+  }, []);
+
+  const pick = (k) => {
+    setPicked(k === today ? null : k);
+    setSwapping(false);
+  };
+  const swap = (id) => {
+    if (id === day.id) return setSwapping(false);
+    const before = state.days[key]?.hairType || null;
+    mutate((d) => ops.setHairType(d, key, id === day.usual ? null : id));
+    setSwapping(false);
+    toast(`${isToday ? 'Today' : DAY_NAMES[parseYmd(key).getDay()]} is now: ${HAIR_TYPES[id].name.toLowerCase()}`, { label: 'Undo', run: () => mutate((d) => ops.setHairType(d, key, before)) });
+  };
+  const tickAll = () => {
+    const before = { ...day.ticks };
+    const all = { ...before };
+    for (const s of day.steps) if (!s.skip && !s.optional) all[s.id] ||= Date.now();
+    mutate((d) => ops.setHairTicks(d, key, all));
+    toast('Hair marked done', { label: 'Undo', run: () => mutate((d) => ops.setHairTicks(d, key, before)) });
+  };
+  const showGuide = () => {
+    setGuideOpen(true);
+    requestAnimationFrame(() => guide.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   return (
     <>
@@ -33,17 +63,16 @@ export default function Hair() {
       <div className="space-y-4 px-4 py-4">
         <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="This week">
           {week.map((k) => {
-            const t = HAIR_TYPES[hairType(k)];
+            const { type: t, finished } = hairDay(state, k, now);
             const on = k === key;
-            const done = hairMarkedDone(state.days[k]) || hairProgress(stepsFor(k), state.days[k]?.hair).complete;
             return (
               <button
                 key={k}
                 type="button"
                 role="tab"
                 aria-selected={on}
-                aria-label={`${DAY_NAMES[parseYmd(k).getDay()]}: ${t.name}${done ? ', done' : ''}`}
-                onClick={() => setPicked(k === today ? null : k)}
+                aria-label={`${DAY_NAMES[parseYmd(k).getDay()]}: ${t.name}${finished ? ', done' : ''}`}
+                onClick={() => pick(k)}
                 className={cx(
                   'press flex h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border',
                   on ? 'border-accent bg-accent/15' : 'border-line/70 bg-surface'
@@ -51,47 +80,100 @@ export default function Hair() {
               >
                 <span className={cx('text-xs font-semibold', k === today ? 'text-accent' : 'text-fg')}>{WEEKDAYS[parseYmd(k).getDay()]}</span>
                 <span className="text-[10px] text-muted">{t.short}</span>
-                {done ? <Check size={12} strokeWidth={3} className="text-accent" aria-hidden /> : <span className={cx('my-[3px] h-1.5 w-1.5 rounded-full', TONES[t.tone].dot)} aria-hidden />}
+                {finished ? <Check size={12} strokeWidth={3} className="text-accent" aria-hidden /> : <span className={cx('my-[3px] h-1.5 w-1.5 rounded-full', TONES[t.tone].dot)} aria-hidden />}
               </button>
             );
           })}
         </div>
 
+        {due && due.left <= 3 && (
+          <p className="flex items-center gap-2.5 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-sm font-medium">
+            <Palette size={18} className="shrink-0 text-warn" aria-hidden />
+            {due.left > 0 ? `Coloring due around ${fmtShortDate(due.date)}` : due.left === 0 ? 'Coloring is due today' : `Coloring was due ${fmtShortDate(due.date)}`}
+          </p>
+        )}
+
         <Card
           title={isToday ? 'Today' : DAY_NAMES[parseYmd(key).getDay()]}
           icon={Droplets}
           iconClass="text-water"
-          right={isToday && <span className="tnum text-sm font-medium text-muted">{prog.complete || hairMarkedDone(state.days[key]) ? 'Done' : `${prog.done} of ${prog.total}`}</span>}
+          right={canTick && <span className={cx('tnum text-sm font-medium', day.finished ? 'text-accent' : 'text-muted')}>{day.finished ? 'Done' : `${day.done} of ${day.total}`}</span>}
         >
-          <p className="mb-2 text-xl font-bold tracking-tight">{type.name}</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xl font-bold tracking-tight">{day.type.name}</p>
+            {key >= today && !day.finished && (
+              <Button size="sm" variant="ghost" icon={ArrowLeftRight} aria-expanded={swapping} onClick={() => setSwapping((v) => !v)}>
+                Change
+              </Button>
+            )}
+          </div>
+          {day.id !== day.usual && !swapping && <p className="mb-2 text-sm text-muted">Changed for this day only. Usually: {HAIR_TYPES[day.usual].name.toLowerCase()}.</p>}
+          {swapping && (
+            <div className="mb-3 rounded-xl bg-surface-2 p-3">
+              <p className="mb-2 text-sm text-muted">Do another routine {isToday ? 'today' : 'that day'} only:</p>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(HAIR_TYPES).map(([id, t]) => (
+                  <Chip key={id} active={id === day.id} aria-pressed={id === day.id} onClick={() => swap(id)}>
+                    {t.name}
+                    {id === day.usual && <span className="ml-1 text-xs font-normal text-muted">usual</span>}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
+          {isToday && !day.finished && day.total > 1 && (
+            <Button variant="primary" icon={Play} className="mb-2 !h-13 w-full !text-base" onClick={() => setGuided(true)}>
+              {day.done ? 'Continue step by step' : 'Start step by step'}
+            </Button>
+          )}
+          {day.marked && !day.complete && (
+            <div className="mb-1 flex items-center justify-between gap-2 rounded-xl bg-accent/10 py-1.5 pr-1.5 pl-3">
+              <p className="text-sm">Marked done from the reminder</p>
+              <Button size="sm" variant="ghost" onClick={() => mutate((d) => ops.clearHairDone(d, key))}>
+                Not done
+              </Button>
+            </div>
+          )}
           <ol className="divide-y divide-line/50">
-            {steps.map((s, i) => (
+            {day.steps.map((s, i) => (
               <Step
                 key={s.id}
                 step={s}
                 n={i + 1}
-                done={!!ticks[s.id]}
-                canTick={isToday}
-                onTick={() => mutate((d) => ops.toggleHairStep(d, today, s.id))}
+                done={!!day.ticks[s.id]}
+                canTick={canTick}
+                timers={isToday}
+                onTick={() => mutate((d) => ops.toggleHairStep(d, key, s.id))}
                 onTimer={(sec) => startRest(sec, s.title, sec, s.timerDone)}
-                onGuide={() => guide.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                onGuide={showGuide}
               />
             ))}
           </ol>
-          {!isToday && (
-            <Button size="sm" className="mt-3" onClick={() => setPicked(null)}>
-              Back to today
-            </Button>
+          {(!isToday || (canTick && !day.finished && day.total > 1)) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {canTick && !day.finished && (
+                <Button size="sm" icon={Check} onClick={tickAll}>
+                  Mark all done
+                </Button>
+              )}
+              {!isToday && (
+                <Button size="sm" onClick={() => pick(today)}>
+                  Back to today
+                </Button>
+              )}
+            </div>
           )}
         </Card>
 
         <div ref={guide} className="scroll-mt-[calc(env(safe-area-inset-top)+68px)]">
-          <Card title="Blow-dry it straight" icon={Wind} iconClass="text-lift">
-            <BlowDryGuide today={{ deep: 'wash', wash: 'wash', rinse: 'wash', refresh: 'refresh' }[hairType(today)]} />
-          </Card>
+          <Fold title="Blow-dry it straight" icon={Wind} iconClass="text-lift" open={guideOpen} onToggle={setGuideOpen}>
+            <BlowDryGuide today={{ deep: 'wash', wash: 'wash', rinse: 'wash', refresh: 'refresh' }[hairDay(state, today, now).id]} />
+          </Fold>
         </div>
 
-        <Card title="Golden rules" icon={ScrollText} iconClass="text-carbs">
+        <Coloring />
+
+        <Fold title="Golden rules" icon={ScrollText} iconClass="text-carbs">
           <ul className="space-y-3">
             {HAIR_RULES.map((r) => (
               <li key={r.id}>
@@ -100,11 +182,9 @@ export default function Hair() {
               </li>
             ))}
           </ul>
-        </Card>
+        </Fold>
 
-        <Coloring />
-
-        <Card title="Products & amounts" icon={ShoppingBag} iconClass="text-fat">
+        <Fold title="Products & amounts" icon={ShoppingBag} iconClass="text-fat">
           <ul className="divide-y divide-line/50">
             {HAIR_PRODUCTS.map((p) => (
               <li key={p.id} className="py-2.5 first:pt-0 last:pb-0">
@@ -121,13 +201,32 @@ export default function Hair() {
               </li>
             ))}
           </ul>
-        </Card>
+        </Fold>
       </div>
+      {guided && <HairGuided onClose={closeGuided} />}
     </>
   );
 }
 
-function Step({ step: s, n, done, canTick, onTick, onTimer, onGuide }) {
+/** A card that opens on tap: reference you look up now and then. */
+function Fold({ title, icon: Icon, iconClass, open: openProp, onToggle, children }) {
+  const [own, setOwn] = useState(false);
+  const open = openProp ?? own;
+  return (
+    <section className="rounded-2xl border border-line/70 bg-surface">
+      <h2>
+        <button type="button" aria-expanded={open} onClick={() => (onToggle || setOwn)(!open)} className="flex min-h-13 w-full items-center gap-2 px-4 text-[13px] font-semibold tracking-wider text-muted uppercase">
+          <Icon size={16} className={iconClass} aria-hidden />
+          <span className="flex-1 text-left">{title}</span>
+          <ChevronDown size={18} className={cx('transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      </h2>
+      {open && <div className="px-4 pb-4">{children}</div>}
+    </section>
+  );
+}
+
+function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
   const why = skipReason(s);
   const mark = done ? <Check size={16} strokeWidth={3} aria-hidden /> : <span className="tnum text-xs font-semibold">{n}</span>;
   const markCls = cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2', done ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted');
@@ -152,9 +251,9 @@ function Step({ step: s, n, done, canTick, onTick, onTimer, onGuide }) {
       ) : (
         <div className="flex items-start gap-3 py-2">{body}</div>
       )}
-      {!done && !s.skip && ((canTick && s.timer) || s.guide) && (
+      {!done && !s.skip && ((timers && s.timer) || s.guide) && (
         <div className="flex flex-wrap gap-2 pb-2 pl-10">
-          {canTick &&
+          {timers &&
             s.timer?.map((sec) => (
               <Button key={sec} size="sm" icon={Timer} onClick={() => onTimer(sec)}>
                 {fmtTimer(sec)}
@@ -186,8 +285,7 @@ function Coloring() {
     save(v);
     toast(text, { label: 'Undo', run: () => save(before) });
   };
-  const next = at ? ymd(nextColoring(at)) : null;
-  const left = next ? daysBetween(today, next) : null;
+  const { date: next, left } = coloringDue(state, today) || {};
   return (
     <Card title="Coloring day" icon={Palette} iconClass="text-protein">
       {at ? (

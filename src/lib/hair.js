@@ -1,5 +1,5 @@
 // Hair care & styling routine: what to do each weekday, products, rules, and the coloring schedule.
-import { WEEKDAYS, dayKey, fmtTime, parseYmd } from './time';
+import { WEEKDAYS, dayKey, daysBetween, fmtShortDate, fmtTime, parseYmd, ymd } from './time.js';
 
 export const HAIR_PRODUCTS = [
   { id: 'pre', name: 'EverPure Bond Repair Treatment', brand: "L'Oréal", role: 'Pre-shampoo', amount: '1.5–2 tsp', when: '1–2× a week' },
@@ -20,25 +20,26 @@ export const HAIR_RULES = [
 ];
 
 // `timer`: seconds offered as one-tap timers. `optional` steps don't count toward "done".
-// `short`: how a main step reads in the one-line version (in-app reminder).
+// `short`: how a main step reads in the one-line version (in-app reminder). `tip`: shown in guided mode.
+// `auto`: its timer starts by itself in guided mode.
 const S = {
   damp: { id: 'damp', title: 'Damp your hair', detail: 'Cool or lukewarm water' },
-  pre: { id: 'pre', short: 'Pre-shampoo', title: 'Pre-shampoo on lengths', detail: 'EverPure Bond Repair · 1.5–2 tsp · leave 5–10 min', timer: [300, 600], timerDone: 'Rinse it out now' },
+  pre: { id: 'pre', short: 'Pre-shampoo', title: 'Pre-shampoo on lengths', detail: 'EverPure Bond Repair · 1.5–2 tsp · leave 5–10 min', timer: [300, 600], timerDone: 'Rinse it out now', tip: 'Mid-lengths and ends only, not the roots.' },
   preRinse: { id: 'pre-rinse', title: 'Rinse' },
-  shampoo: { id: 'shampoo', short: 'Shampoo', title: 'Shampoo your scalp', detail: 'Absolut Repair Shampoo · 5 ml' },
-  cond: { id: 'cond', short: 'Conditioner + comb', title: 'Conditioner + wide-tooth comb', detail: 'Lengths only · 1.5–2 tsp' },
-  coolRinse: { id: 'cool-rinse', title: 'Cool rinse' },
+  shampoo: { id: 'shampoo', short: 'Shampoo', title: 'Shampoo your scalp', detail: 'Absolut Repair Shampoo · 5 ml', tip: 'Cool or lukewarm water, never hot.' },
+  cond: { id: 'cond', short: 'Conditioner + comb', title: 'Conditioner + wide-tooth comb', detail: 'Lengths only · 1.5–2 tsp', tip: 'Comb only while the conditioner is in.' },
+  coolRinse: { id: 'cool-rinse', title: 'Cool rinse', tip: 'Never hot. It protects your dark brown color.' },
   pat: { id: 'pat', title: 'Pat dry', detail: 'Soft t-shirt or microfiber towel, never rub' },
-  oilDamp: { id: 'oil', short: '1 pump oil', title: 'Oil on damp ends', detail: 'Absolut Repair Hair Oil · 1 pump' },
-  blow: { id: 'blow', short: 'Blow-dry', title: 'Blow-dry straight with the round brush', detail: 'Nozzle down, root to tip', guide: true },
-  cool: { id: 'cool', short: 'Cool Shot', title: 'Cool Shot', detail: '20 s to lock it in', timer: [20], timerDone: 'Cool Shot done' },
+  oilDamp: { id: 'oil', short: '1 pump oil', title: 'Oil on damp ends', detail: 'Absolut Repair Hair Oil · 1 pump', tip: 'Mid-lengths and ends only, not the roots.' },
+  blow: { id: 'blow', short: 'Blow-dry', title: 'Blow-dry straight with the round brush', detail: 'Nozzle down, root to tip', guide: true, tip: 'Dry it to about 80% first, then use the brush. Keep the dryer about 15 cm away and moving.' },
+  cool: { id: 'cool', short: 'Cool Shot', title: 'Cool Shot', detail: '20 s to lock it in', timer: [20], timerDone: 'Cool Shot done', tip: 'Keep the brush in the tips, twisted slightly in.' },
   oilTips: { id: 'oil-tips', title: 'Oil on tips', detail: '½ pump', optional: true },
   keepDry: { id: 'keep-dry', short: 'Keep hair dry', title: 'Keep hair dry in the shower' },
-  mist: { id: 'mist', short: '2–3 mists', title: 'Mist Tecni.art on dry lengths', detail: '2–3 sprays' },
-  wait: { id: 'wait', short: 'Wait 60 s', title: 'Wait until dry to the touch', detail: '60 s before any heat', timer: [60], timerDone: "If it's dry to the touch, start drying" },
-  touchUp: { id: 'touch-up', short: 'Blow-dry touch-up', title: 'Quick blow-dry touch-up', detail: 'Round brush, nozzle down', guide: true },
+  mist: { id: 'mist', short: '2–3 mists', title: 'Mist Tecni.art on dry lengths', detail: '2–3 sprays', tip: 'Mid-lengths and ends only, not the roots.' },
+  wait: { id: 'wait', short: 'Wait 60 s', title: 'Wait until dry to the touch', detail: '60 s before any heat', timer: [60], auto: true, timerDone: "If it's dry to the touch, start drying" },
+  touchUp: { id: 'touch-up', short: 'Blow-dry touch-up', title: 'Quick blow-dry touch-up', detail: 'Round brush, nozzle down', guide: true, tip: 'Keep the dryer about 15 cm away and moving.' },
   waterRinse: { id: 'water-rinse', short: 'Cool rinse', title: 'Cool water rinse', detail: 'No shampoo today' },
-  airOrBlow: { id: 'air-or-blow', short: 'Air dry or blow-dry', title: 'Air dry or blow-dry', detail: 'Your choice', guide: true },
+  airOrBlow: { id: 'air-or-blow', short: 'Air dry or blow-dry', title: 'Air dry or blow-dry', detail: 'Your choice', guide: true, tip: 'If you blow-dry: nozzle down, root to tip, then Cool Shot.' },
   noHeat: { id: 'no-heat', short: 'No heat today', title: 'No heat styling', detail: 'Leave the dryer off today' },
   sweatRinse: { id: 'sweat-rinse', short: 'Rinse if sweaty', title: 'Cool water rinse', detail: 'Only if sweaty', optional: true },
   oilDry: { id: 'oil-dry', short: '½ pump oil on tips if needed', title: 'Oil on dry tips', detail: '½ pump, only if needed', optional: true },
@@ -54,6 +55,7 @@ export const HAIR_TYPES = {
 
 // Index = Date.getDay() (0 = Sunday)
 const WEEK = ['rest', 'deep', 'refresh', 'rinse', 'wash', 'refresh', 'deep'];
+/** The usual routine for that weekday. You can swap a single day: `days[key].hairType` (see hairDay). */
 export const hairType = (key) => WEEK[parseYmd(key).getDay()];
 
 // ---------- Coloring (every 2 months) ----------
@@ -71,8 +73,8 @@ export function nextColoring(at) {
  * Steps for a day, with coloring applied: no pre-shampoo on the day you color, no shampoo for 48 h after.
  * A skipped step gets `skip` (the reason). `now` matters on the day the 48 h run out.
  */
-export function hairSteps(key, { coloredAt, startHour = 4, now = Date.now() } = {}) {
-  const steps = HAIR_TYPES[hairType(key)].steps;
+export function hairSteps(key, { type = hairType(key), coloredAt, startHour = 4, now = Date.now() } = {}) {
+  const steps = HAIR_TYPES[type].steps;
   if (!coloredAt) return steps;
   const dyeDay = dayKey(new Date(coloredAt), startHour) === key;
   const okAt = coloredAt + COLOR_WAIT_MS;
@@ -96,21 +98,43 @@ export function hairProgress(steps, ticks = {}) {
 /** Why a step is skipped, in words. */
 export const skipReason = (s) => (s.skip === 'hold' ? `No shampoo until ${WEEKDAYS[new Date(s.okAt).getDay()]} ${fmtTime(s.okAt)}, 48 h after coloring` : s.skip);
 
+/** When the next coloring is due, seen from `key`: { date, left } (days, negative = overdue). Null if never set. */
+export function coloringDue(state, key) {
+  const at = state.settings.hairColoredAt;
+  if (!at) return null;
+  const date = ymd(nextColoring(at));
+  return { date, left: daysBetween(key, date) };
+}
+
+/** Everything about one day's hair: its routine (swapped or usual), steps, ticks and whether it's finished. */
+export function hairDay(state, key, now = Date.now()) {
+  const day = state.days[key];
+  const usual = hairType(key);
+  const id = HAIR_TYPES[day?.hairType] ? day.hairType : usual;
+  const steps = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour, now });
+  const ticks = day?.hair || {};
+  const prog = hairProgress(steps, ticks);
+  const marked = hairMarkedDone(day);
+  return { id, usual, type: HAIR_TYPES[id], steps, ticks, ...prog, marked, finished: prog.complete || marked };
+}
+
 // ---------- Daily reminder ----------
 /**
  * The hair reminder's text for a day. `body` is one line for the app; `list` is the full numbered
  * steps for Telegram. Skipped steps (coloring) are left out and explained at the end.
  */
-export function hairReminder(key, opts) {
-  const type = HAIR_TYPES[hairType(key)];
-  const all = hairSteps(key, opts);
+export function hairReminder(state, key, now) {
+  const { type, steps: all } = hairDay(state, key, now);
   const steps = all.filter((s) => !s.skip);
   const held = all.find((s) => s.skip === 'hold');
   const note = held ? skipReason(held) : all.some((s) => s.skip) ? 'Coloring day: skip the pre-shampoo' : '';
+  // From 3 days before the coloring is due until 2 weeks after (then it stops nagging).
+  const due = coloringDue(state, key);
+  const color = !due || due.left > 3 || due.left < -14 ? '' : due.left > 0 ? `Coloring due around ${fmtShortDate(due.date)}` : due.left === 0 ? 'Coloring is due today' : `Coloring was due ${fmtShortDate(due.date)}`;
   return {
     title: `Hair: ${type.name[0].toLowerCase()}${type.name.slice(1)}`,
-    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note].filter(Boolean).join('. '),
-    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : [])].join('\n'),
+    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note, color].filter(Boolean).join('. '),
+    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : []), ...(color ? [`🎨 ${color}`] : [])].join('\n'),
   };
 }
 

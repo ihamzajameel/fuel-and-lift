@@ -111,7 +111,7 @@ function Panel({ label, top = -38, children }) {
   );
 }
 
-function StepBrush() {
+export function StepBrush() {
   return (
     <Panel top={30} label="Side view: a small round brush sits under the middle of the front fringe, with the wavy hair resting on top of it.">
       <Head />
@@ -128,7 +128,7 @@ function StepBrush() {
   );
 }
 
-function StepAir() {
+export function StepAir() {
   return (
     <Panel label="Side view: the dryer is above the brush with its nozzle angled 45 degrees down. Warm air flows from root to tip while the brush pulls the ends straight.">
       <defs>
@@ -151,7 +151,7 @@ function StepAir() {
   );
 }
 
-function StepCool() {
+export function StepCool() {
   return (
     <Panel label="Side view: the brush twists slightly inward at the hair tips while cold air from the dryer sets the straightened ends so they don't flip outward.">
       <defs>
@@ -319,6 +319,9 @@ export default function BlowDryGuide({ today }) {
   return (
     <div className="space-y-5">
       <Prep today={today} />
+      <p className="rounded-xl bg-surface-2 p-3 text-sm leading-snug text-muted">
+        <span className="font-semibold text-fg">Before the brush:</span> on wash days, dry your hair to about 80% first. Keep the dryer about 15 cm away and keep it moving.
+      </p>
       <ol className="space-y-5">
         {STEPS.map(({ title, text, Art }, i) => (
           <li key={title}>
