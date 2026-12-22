@@ -113,6 +113,6 @@ Public repos get unlimited Actions minutes, so this is only needed if Actions is
 public/            manifest.json, sw.js, icons/
 src/lib/           data model, defaults, reminders, coach, workout logic, storage
 src/components/    UI primitives, charts, app chrome, food sheet
-src/screens/       Today, Food, Train, Progress, More, Reminders
+src/screens/       Today, Food, Train, Hair, Progress, More, Reminders
 vite.config.js     injects the precache list into sw.js at build time
 ```

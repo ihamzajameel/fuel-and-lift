@@ -17,6 +17,7 @@ import {
   Pill,
   Ruler,
   Salad,
+  Scissors,
   Settings,
   Timer,
   Utensils,
@@ -37,6 +38,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: House },
   { id: 'food', label: 'Food', icon: Utensils },
   { id: 'train', label: 'Train', icon: Dumbbell },
+  { id: 'hair', label: 'Hair', icon: Scissors },
   { id: 'progress', label: 'Progress', icon: ChartLine },
   { id: 'more', label: 'More', icon: Settings },
 ];
@@ -181,14 +183,17 @@ export function RestTimer() {
     firedFor.current = timer.endAt;
     if (state.settings.sound) chime('timer');
     if (state.settings.vibrate) buzz([300, 120, 300, 120, 400]);
-    if (document.visibilityState !== 'visible') showSystemNotification('Rest over', timer.label ? `Next set: ${timer.label}` : 'Time for your next set', { key: 'rest' });
+    if (document.visibilityState !== 'visible') {
+      if (timer.done) showSystemNotification(timer.label || 'Timer', timer.done, { key: 'rest' });
+      else showSystemNotification('Rest over', timer.label ? `Next set: ${timer.label}` : 'Time for your next set', { key: 'rest' });
+    }
     const t = setTimeout(() => stopRest(), 6000);
     return () => clearTimeout(t);
   }, [finished, timer, state.settings.sound, state.settings.vibrate, stopRest]);
 
   if (!timer) return null;
   const pct = Math.min(100, (1 - remaining / timer.total) * 100);
-  const adjust = (delta) => startRest(Math.max(5, Math.round(remaining + delta)), timer.label, timer.total + delta);
+  const adjust = (delta) => startRest(Math.max(5, Math.round(remaining + delta)), timer.label, timer.total + delta, timer.done);
 
   return (
     <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+64px)] z-30 px-3 pb-2">
@@ -200,9 +205,9 @@ export function RestTimer() {
           <Timer size={20} className={finished ? 'text-accent' : 'text-lift'} aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="tnum text-2xl leading-none font-bold" aria-live="polite">
-              {finished ? 'Go!' : fmtDuration(remaining)}
+              {finished ? (timer.done ? 'Done' : 'Go!') : fmtDuration(remaining)}
             </p>
-            <p className="truncate text-xs text-muted">{finished ? 'Rest over, next set' : timer.label || 'Rest'}</p>
+            <p className="truncate text-xs text-muted">{finished ? timer.done || 'Rest over, next set' : timer.label || 'Rest'}</p>
           </div>
           {!finished && (
             <>
@@ -218,7 +223,7 @@ export function RestTimer() {
             {finished ? 'OK' : 'Skip'}
           </button>
         </div>
-        {!finished && (
+        {!finished && !timer.done && (
           <div className="flex gap-1.5 px-2.5 pb-2.5">
             {[60, 90, 120].map((s) => (
               <button

@@ -54,6 +54,14 @@ export function removeWater(d, key, id) {
   day.water = day.water.filter((w) => w.id !== id);
 }
 
+/** Tick/untick a step of the day's hair routine. */
+export function toggleHairStep(d, key, stepId) {
+  const day = ensureDay(d, key);
+  day.hair ||= {};
+  if (day.hair[stepId]) delete day.hair[stepId];
+  else day.hair[stepId] = Date.now();
+}
+
 /** Tick/untick a supplement. If you track stock, each tick uses one dose and an untick gives it back. */
 export function setSupp(d, key, suppId, val) {
   const day = ensureDay(d, key);

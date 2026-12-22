@@ -5,6 +5,7 @@ import { ReminderBanner, RestTimer, TabBar, Toast } from './components/chrome';
 import Today from './screens/Today';
 import Food from './screens/Food';
 import Train from './screens/Train';
+import Hair from './screens/Hair';
 import Progress from './screens/Progress';
 import More from './screens/More';
 import FoodSheet from './components/FoodSheet';
@@ -31,7 +32,7 @@ const readJSON = (k, fallback) => {
 function initialTab() {
   const q = new URLSearchParams(location.search);
   const go = q.get('go');
-  if (['today', 'food', 'train', 'progress', 'more'].includes(go)) return go;
+  if (['today', 'food', 'train', 'hair', 'progress', 'more'].includes(go)) return go;
   return sessionStorage.getItem('fuel-lift:tab') || 'today';
 }
 
@@ -86,8 +87,9 @@ function Shell() {
   const toast = useCallback((text, action, ms) => setToastMsg({ id: uid(), text, action, ms }), []);
   const clearToast = useCallback(() => setToastMsg(null), []);
 
-  const startRest = useCallback((sec, label, total) => {
-    const t = { endAt: Date.now() + sec * 1000, total: Math.max(sec, total || sec), label: label || '' };
+  // `done`: what to show when it ends; set for timers that aren't a rest between sets (hair routine).
+  const startRest = useCallback((sec, label, total, done) => {
+    const t = { endAt: Date.now() + sec * 1000, total: Math.max(sec, total || sec), label: label || '', ...(done ? { done } : {}) };
     setTimer(t);
     localStorage.setItem(TIMER, JSON.stringify(t));
   }, []);
@@ -243,7 +245,7 @@ function Shell() {
     [tab, go, moreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder, openMeal]
   );
 
-  const Screen = { today: Today, food: Food, train: Train, progress: Progress, more: More }[tab] || Today;
+  const Screen = { today: Today, food: Food, train: Train, hair: Hair, progress: Progress, more: More }[tab] || Today;
 
   return (
     <AppCtx.Provider value={app}>
