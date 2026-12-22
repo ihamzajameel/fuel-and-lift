@@ -87,7 +87,7 @@ export default function Hair() {
 
         <div ref={guide} className="scroll-mt-[calc(env(safe-area-inset-top)+68px)]">
           <Card title="Blow-dry it straight" icon={Wind} iconClass="text-lift">
-            <BlowDryGuide />
+            <BlowDryGuide today={{ deep: 'wash', wash: 'wash', rinse: 'wash', refresh: 'refresh' }[hairType(today)]} />
           </Card>
         </div>
 

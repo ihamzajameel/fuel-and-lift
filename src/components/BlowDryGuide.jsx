@@ -1,4 +1,4 @@
-// "Blow-dry straight" in three illustrated steps. Drawn on a light panel in both themes so dark hair stays readable.
+// "Blow-dry straight": what to put on first (oil or spray), then three illustrated steps. Drawn on a light panel in both themes so dark hair stays readable.
 const C = {
   bg: '#e9eef4',
   skin: '#e3b591',
@@ -12,6 +12,8 @@ const C = {
   toolLight: '#4b5a6e',
   warm: '#ea6a12',
   cold: '#1c7ed6',
+  oil: '#b7770d',
+  muted: '#55627a',
 };
 
 /** Side profile facing right. The fringe is drawn per step, on top of this. */
@@ -174,22 +176,160 @@ function StepCool() {
 
 const STEPS = [
   { title: 'Brush placement', text: 'Slide the round brush under the mid-lengths of your fringe so the hair rests on top.', Art: StepBrush },
-  { title: 'Downward airflow', text: 'Nozzle above the brush, 45° down. Follow the brush from root to tip as it pulls the wavy ends straight.', Art: StepAir },
+  { title: 'Downward airflow, root to tip', text: 'Nozzle above the brush, 45° down. Follow the brush from root to tip as it pulls the wavy ends straight.', Art: StepAir },
   { title: 'Cool Shot lock', text: "Twist the brush slightly inward at the tips and hold Cool Shot for 20 s, so the ends don't flip out.", Art: StepCool },
 ];
 
-export default function BlowDryGuide() {
+// ---------- Prep: oil vs. spray ----------
+/** Three small icons in a row with arrows between them. Centers: x = 46, 150, 254. */
+function Flow({ label, color, steps }) {
   return (
-    <ol className="space-y-5">
-      {STEPS.map(({ title, text, Art }, i) => (
-        <li key={title}>
-          <Art />
-          <p className="mt-2.5 font-semibold">
-            <span className="text-muted">Step {i + 1}</span> {title}
-          </p>
-          <p className="mt-0.5 text-sm leading-snug text-muted">{text}</p>
-        </li>
-      ))}
-    </ol>
+    <svg viewBox={`0 0 300 ${steps.some((s) => s.optional) ? 92 : 77}`} role="img" aria-label={label} className="mt-2 block w-full">
+      {steps.map(({ icon, text, optional }, i) => {
+        const x = 46 + i * 104;
+        return (
+          <g key={text}>
+            <circle cx={x} cy="28" r="25" fill={C.bg} stroke={color} strokeWidth="1.8" strokeDasharray={optional ? '4 4' : undefined} />
+            <g transform={`translate(${x} 28)`}>{icon}</g>
+            {i > 0 && <path d={`M${x - 70} 28 H${x - 36} M${x - 43} 21 L${x - 35} 28 L${x - 43} 35`} fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
+            <text x={x} y="71" fontSize="13.5" fontWeight="650" fill={C.ink} textAnchor="middle">
+              {text}
+            </text>
+            {optional && (
+              <text x={x} y="87" fontSize="12" fill={C.muted} textAnchor="middle">
+                {optional}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Pump bottle with a drop of oil. */
+const OilIcon = (
+  <g>
+    <path d="M-9 -3 H5 V12 C5 14 4 15 2 15 H-6 C-8 15 -9 14 -9 12 Z" fill={C.oil} />
+    <path d="M-5 -3 V-7 H1 V-3 M-2 -7 V-13 M-6 -13 H7 V-10" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M12 -4 C15 0 16 2 16 4 A4 4 0 0 1 8 4 C8 2 9 0 12 -4 Z" fill={C.oil} />
+  </g>
+);
+
+/** Spray bottle with mist. */
+const SprayIcon = (
+  <g>
+    <path d="M-4 -4 H8 C10 -1 11 1 11 4 V13 C11 15 10 16 8 16 H-3 C-5 16 -6 15 -6 13 V4 C-6 1 -5 -1 -4 -4 Z" fill={C.cold} />
+    <path d="M-1 -4 V-8 H5 V-4 M-5 -12 H7 V-8 H-5 Z M-4 -8 L-7 -3" fill={C.ink} stroke={C.ink} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    {[
+      [-10, -10],
+      [-15, -14],
+      [-15, -6],
+      [-11, -15],
+      [-11, -4],
+    ].map(([x, y]) => (
+      <circle key={`${x}${y}`} cx={x} cy={y} r="1.5" fill={C.cold} />
+    ))}
+  </g>
+);
+
+const ClockIcon = (
+  <g fill="none" stroke={C.ink} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <circle r="13" fill="#fff" />
+    <path d="M0 -7 V0 L5 4" />
+  </g>
+);
+
+const DryerIcon = (
+  <g transform="translate(13 13) scale(.33)">
+    <Dryer x={0} y={0} />
+  </g>
+);
+
+function PrepBadge({ title, hair, color, children, flow }) {
+  return (
+    <div className="rounded-xl bg-white p-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="font-semibold" style={{ color: C.ink }}>
+          {title}
+        </p>
+        <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: color }}>
+          {hair}
+        </span>
+      </div>
+      {flow}
+      <p className="mt-1.5 text-sm leading-snug" style={{ color: C.muted }}>
+        {children}
+      </p>
+    </div>
+  );
+}
+
+/** `today`: 'wash' or 'refresh', to say which one applies today. */
+function Prep({ today }) {
+  return (
+    <div className="overflow-hidden rounded-xl" style={{ background: C.bg }}>
+      <p className="flex items-center justify-between gap-2 px-3 py-2.5 text-[15px] font-semibold text-white" style={{ background: C.tool }}>
+        Prep: Oil vs. Spray
+        {today && <span className="text-xs font-medium text-white/80">Today: {today === 'wash' ? 'oil' : 'spray'}</span>}
+      </p>
+      <div className="space-y-2.5 p-2.5">
+        <PrepBadge
+          title="Wash days"
+          hair="Damp hair"
+          color="#9a6206"
+          flow={
+            <Flow
+              label="1 pump of oil, then blow-dry, then an optional half pump on the tips"
+              color={C.oil}
+              steps={[
+                { icon: OilIcon, text: '1 pump oil' },
+                { icon: DryerIcon, text: 'Blow-dry' },
+                { icon: OilIcon, text: '½ pump tips', optional: 'optional' },
+              ]}
+            />
+          }
+        >
+          L'Oréal Hair Oil on towel-dried mid-lengths and ends before blow-drying. After styling, ½ pump on dry tips if you like.
+        </PrepBadge>
+        <PrepBadge
+          title="Non-wash refresh days"
+          hair="Dry hair"
+          color="#1561ab"
+          flow={
+            <Flow
+              label="2 to 3 sprays, wait 60 seconds, then blow-dry"
+              color={C.cold}
+              steps={[
+                { icon: SprayIcon, text: '2–3 sprays' },
+                { icon: ClockIcon, text: 'Wait 60 s' },
+                { icon: DryerIcon, text: 'Blow-dry' },
+              ]}
+            />
+          }
+        >
+          L'Oréal Tecni.art Spray on dry lengths. Wait until completely dry before any heat.
+        </PrepBadge>
+      </div>
+    </div>
+  );
+}
+
+export default function BlowDryGuide({ today }) {
+  return (
+    <div className="space-y-5">
+      <Prep today={today} />
+      <ol className="space-y-5">
+        {STEPS.map(({ title, text, Art }, i) => (
+          <li key={title}>
+            <Art />
+            <p className="mt-2.5 font-semibold">
+              <span className="text-muted">Step {i + 1}</span> {title}
+            </p>
+            <p className="mt-0.5 text-sm leading-snug text-muted">{text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
