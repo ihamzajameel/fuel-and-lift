@@ -15,6 +15,7 @@ import * as ops from './lib/ops';
 import { dayKey, uid } from './lib/time';
 import { ensureWeeklySplit } from './lib/defaults';
 import { useBotSync, useCloudSync } from './lib/sync';
+import { hairAppKey } from './lib/hair';
 
 const LAST_CHECK = 'fuel-lift:lastCheck';
 const FIRED = 'fuel-lift:fired';
@@ -111,7 +112,7 @@ function Shell() {
         if (!rem) continue;
         const occ = { ...o, okey: o.baseKey || o.okey };
         if (!o.test && (isOccurrenceDone(rem, occ, s) || isOccurrenceMissed(occ, s))) continue; // already handled: stay quiet
-        const c = reminderContent(rem, s);
+        const c = reminderContent(rem, s, undefined, o.dayKey);
         items.push({ ...o, title: c.title, body: c.body, ask: c.ask, missed: Date.now() - o.at > 3 * 60e3 });
       }
       if (!items.length) return;
@@ -158,14 +159,15 @@ function Shell() {
 
   // Show the banner (with its Log button) for a reminder occurrence, e.g. after tapping a phone notification.
   const openBanner = useCallback(
-    (okey) => {
-      const [id, day, time] = String(okey || '').split('@');
+    (key) => {
+      const okey = hairAppKey(key || '');
+      const [id, day, time] = okey.split('@');
       const s = latest.current;
       const rem = s.reminders.find((r) => r.id === id);
       if (!rem || !day || !time) return;
       const occ = { id, okey, dayKey: day, time, at: occurrenceAt(day, time, s.settings.dayStartHour) };
       if (isOccurrenceDone(rem, occ, s) || isOccurrenceMissed(occ, s)) return;
-      const c = reminderContent(rem, s);
+      const c = reminderContent(rem, s, undefined, day);
       setBanners((b) => [...b.filter((x) => x.okey !== okey), { ...occ, title: c.title, body: c.body, ask: c.ask, missed: Date.now() - occ.at > 3 * 60e3 }]);
     },
     [latest]
@@ -219,6 +221,8 @@ function Shell() {
       } else if (what === 'train') {
         mutate((d) => ops.markDone(d, key, base));
         go('train');
+      } else if (what === 'hair') {
+        go('hair'); // tick the steps there; opening it isn't doing it
       } else if (what === 'custom' && rem) {
         openMeal({ rem, okey: base, dayKey: key });
       } else if (what === 'today') {

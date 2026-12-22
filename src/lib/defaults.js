@@ -2,7 +2,7 @@
 // Plan v2 (27 Nov 2026): lean bulk 74 → 80 kg while keeping belly fat down,
 // built around the real day: wake 10:30 AM, office 12–8:30 PM, gym ~10 PM, dinner at midnight, sleep 2 AM.
 
-export const PLAN_VERSION = 8;
+export const PLAN_VERSION = 9;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -108,6 +108,7 @@ const LUNCH_BODY = 'Rice bowl + chicken, 2 roti + chana daal, or 2 roti + chicke
 
 export const DEFAULT_REMINDERS = [
   R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }, { days: MON_SAT }),
+  R('hair', 'Hair routine', '11:00', "Open the Hair tab in Fuel & Lift for today's steps.", 'scissors', { openTab: 'hair' }, { dynamic: 'hair' }),
   R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
   R('coffee', 'Black coffee', '13:00', 'Your daily black coffee. At 1 PM it has worn off well before your 2 AM bedtime.', 'cup', { presetIds: ['coffee'] }),
   R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana', 'lunch-roti-chicken'] }),
@@ -298,6 +299,17 @@ export const cloneProgram = (size) => {
   const t = PROGRAM_TEMPLATES[size];
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
+
+// ---------- Plan v9: daily hair routine reminder ----------
+export function applyPlanV9(d, todayKey) {
+  if (!d.reminders.some((r) => r.id === 'hair')) {
+    const at = d.reminders.findIndex((r) => r.id === 'morning');
+    // `since`: days before it existed don't count as not done in Progress.
+    d.reminders.splice(at + 1, 0, { ...JSON.parse(JSON.stringify(DEFAULT_REMINDERS.find((r) => r.id === 'hair'))), since: todayKey });
+  }
+  d.meta = { ...d.meta, plan: 9 };
+  return d;
+}
 
 // ---------- Plan v8: 2 roti + chicken is a lunch option too ----------
 export function applyPlanV8(d) {

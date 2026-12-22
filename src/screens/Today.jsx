@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, PenLine, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, PenLine, Scissors, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Dot, NumInput, ProgressBar, Ring, ScreenHeader, TONES, cx, fmtNum } from '../components/ui';
@@ -9,7 +9,7 @@ import PhotoButton from '../components/PhotoButton';
 import SleepEditor from '../components/SleepEditor';
 import { reminderIcon } from '../components/chrome';
 import { dayTotals, fmtL, paceStatus, waterPaceTarget } from '../lib/nutrition';
-import { dayTimeline, describeActions, isOccurrenceDone, isOccurrenceMissed, mealEaten, mealLabel, reminderChoices } from '../lib/reminders';
+import { dayTimeline, describeActions, isOccurrenceDone, isOccurrenceMissed, mealEaten, mealLabel, reminderChoices, reminderContent } from '../lib/reminders';
 import { dailyScore, insights } from '../lib/coach';
 import { currentStreak } from '../lib/stats';
 import { nextDayIndex, sessionStats } from '../lib/workout';
@@ -328,6 +328,8 @@ function PlanCard() {
           const isOpen = expanded === i.okey && !i.interval;
           const actions = describeActions(i.rem, state.presets, state.supplements);
           const choices = reminderChoices(i.rem, state.presets);
+          const hair = i.rem.dynamic === 'hair';
+          const text = hair ? reminderContent(i.rem, state, now, today) : i.rem;
           // Once a lunch/dinner is logged, show what you had instead of the list of options.
           const eaten = choices.length ? mealEaten(state.days[today], i.rem, state.presets) : null;
           return (
@@ -351,7 +353,7 @@ function PlanCard() {
                 >
                   <span className="min-w-0">
                     <span className={cx('font-medium leading-tight', (i.done || i.missed) && 'text-muted line-through decoration-faint')}>
-                      {i.rem.title}
+                      {text.title}
                       {i.interval && (
                         <span className="block text-xs font-normal text-muted no-underline">
                           Every {i.rem.every} min, {fmt12(i.rem.start)}–{fmt12(i.rem.end)} · {i.next ? `next ${fmtTime(i.next.at)}` : 'done for today'} ·{' '}
@@ -369,7 +371,7 @@ function PlanCard() {
                 </button>
                 {isOpen && (
                   <div className="anim-fade mt-1 rounded-xl bg-surface-2 p-3">
-                    <p className="text-sm text-muted">{eaten ? `You had ${eaten.name}: ${eaten.kcal} kcal, ${eaten.p} g protein.` : i.rem.body}</p>
+                    <p className="text-sm text-muted">{eaten ? `You had ${eaten.name}: ${eaten.kcal} kcal, ${eaten.p} g protein.` : text.body}</p>
                     {!i.done && !i.missed && choices.length > 0 && (
                       <div className="mt-3">
                         <p className="mb-1.5 text-xs text-muted">What did you eat?</p>
@@ -399,13 +401,13 @@ function PlanCard() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {(actions.length > 0 || i.rem.actions?.openTab) && (
                           <Button
-                            variant={i.rem.actions?.openTab ? 'lift' : choices.length ? undefined : 'primary'}
+                            variant={hair ? 'primary' : i.rem.actions?.openTab ? 'lift' : choices.length ? undefined : 'primary'}
                             size="sm"
-                            icon={i.rem.actions?.openTab ? Dumbbell : Check}
+                            icon={hair ? Scissors : i.rem.actions?.openTab ? Dumbbell : Check}
                             onClick={() => act(i)}
                             className="!h-auto min-h-9 max-w-full !justify-start py-1.5 text-left leading-snug !whitespace-normal"
                           >
-                            {i.rem.actions?.openTab ? 'Open workout' : `${choices.length ? 'Only' : 'Log'} ${actions.join(' + ')}`}
+                            {hair ? 'Open steps' : i.rem.actions?.openTab ? 'Open workout' : `${choices.length ? 'Only' : 'Log'} ${actions.join(' + ')}`}
                           </Button>
                         )}
                         <Button size="sm" onClick={() => mutate((d) => ops.markDone(d, today, i.okey))}>

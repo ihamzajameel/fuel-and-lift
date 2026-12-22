@@ -4,8 +4,8 @@ import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, ScreenHeader, TONES, cx } from '../components/ui';
 import BlowDryGuide from '../components/BlowDryGuide';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, hairProgress, hairSteps, hairType, nextColoring } from '../lib/hair';
-import { WEEKDAYS, addDays, daysBetween, fmtShortDate, fmtTime, parseYmd, ymd } from '../lib/time';
+import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, hairMarkedDone, hairProgress, hairSteps, hairType, nextColoring, skipReason } from '../lib/hair';
+import { WEEKDAYS, addDays, daysBetween, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
 const fmtTimer = (sec) => (sec % 60 ? `${sec} s` : sec === 60 ? '60 s' : `${sec / 60} min`);
@@ -35,7 +35,7 @@ export default function Hair() {
           {week.map((k) => {
             const t = HAIR_TYPES[hairType(k)];
             const on = k === key;
-            const done = hairProgress(stepsFor(k), state.days[k]?.hair).complete;
+            const done = hairMarkedDone(state.days[k]) || hairProgress(stepsFor(k), state.days[k]?.hair).complete;
             return (
               <button
                 key={k}
@@ -61,7 +61,7 @@ export default function Hair() {
           title={isToday ? 'Today' : DAY_NAMES[parseYmd(key).getDay()]}
           icon={Droplets}
           iconClass="text-water"
-          right={isToday && <span className="tnum text-sm font-medium text-muted">{prog.complete ? 'Done' : `${prog.done} of ${prog.total}`}</span>}
+          right={isToday && <span className="tnum text-sm font-medium text-muted">{prog.complete || hairMarkedDone(state.days[key]) ? 'Done' : `${prog.done} of ${prog.total}`}</span>}
         >
           <p className="mb-2 text-xl font-bold tracking-tight">{type.name}</p>
           <ol className="divide-y divide-line/50">
@@ -128,7 +128,7 @@ export default function Hair() {
 }
 
 function Step({ step: s, n, done, canTick, onTick, onTimer, onGuide }) {
-  const why = s.skip === 'hold' ? `No shampoo until ${WEEKDAYS[new Date(s.okAt).getDay()]} ${fmtTime(s.okAt)}, 48 h after coloring` : s.skip;
+  const why = skipReason(s);
   const mark = done ? <Check size={16} strokeWidth={3} aria-hidden /> : <span className="tnum text-xs font-semibold">{n}</span>;
   const markCls = cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2', done ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted');
   const body = (

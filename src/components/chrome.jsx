@@ -31,7 +31,7 @@ import { fmtDuration, fmtTime } from '../lib/time';
 import { describeActions, mealLabel, reminderChoices } from '../lib/reminders';
 import { buzz, chime, showSystemNotification } from '../lib/notify';
 
-export const REMINDER_ICONS = { coffee: Coffee, cup: Coffee, droplet: Droplet, salad: Salad, egg: Egg, zap: Zap, dumbbell: Dumbbell, utensils: Utensils, moon: Moon, pill: Pill, nut: Nut, ruler: Ruler, footprints: Footprints, bell: BellRing };
+export const REMINDER_ICONS = { coffee: Coffee, cup: Coffee, droplet: Droplet, salad: Salad, egg: Egg, zap: Zap, dumbbell: Dumbbell, utensils: Utensils, moon: Moon, pill: Pill, nut: Nut, ruler: Ruler, footprints: Footprints, scissors: Scissors, bell: BellRing };
 export const reminderIcon = (name) => REMINDER_ICONS[name] || BellRing;
 
 const TABS = [
@@ -138,6 +138,10 @@ export function ReminderBanner() {
           ) : opensTrain ? (
             <button type="button" onClick={() => actOnBanner(b, 'train')} className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-lift px-3.5 text-sm font-semibold text-on-accent">
               <Dumbbell size={16} /> Open workout
+            </button>
+          ) : rem.actions?.openTab === 'hair' ? (
+            <button type="button" onClick={() => actOnBanner(b, 'hair')} className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-sm font-semibold text-on-accent">
+              <Scissors size={16} /> Open steps
             </button>
           ) : parts.length ? (
             <button

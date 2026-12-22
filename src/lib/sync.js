@@ -6,6 +6,9 @@ import * as ops from './ops';
 import { dayTotals } from './nutrition';
 import { nextDayIndex, plannedSession } from './workout';
 import { cloneProgram } from './defaults';
+import { hairAppKey, hairBotKey, hairReminder } from './hair';
+import { isOccurrenceDone, occurrenceAt, occurrencesForDay } from './reminders';
+import { addDays, parseYmd } from './time';
 import { mergeState, sameContent, stampChanges, summarize } from './merge';
 
 export const DEFAULT_BOT_URL = import.meta.env.VITE_BOT_URL || 'https://bot-production-7ba0497f.up.railway.app';
@@ -81,12 +84,30 @@ export async function disablePush(url) {
   await sub.unsubscribe().catch(() => {});
 }
 
+/**
+ * The hair reminder as the bot sees it: one per weekday, each with that day's steps written out.
+ * Written for the coming 7 days, so coloring (no shampoo for 48 h) is taken into account.
+ */
+function hairForBot(rem, state, today) {
+  const startHour = state.settings.dayStartHour;
+  return Array.from({ length: 7 }, (_, i) => addDays(today, i))
+    .filter((k) => occurrencesForDay(rem, k, startHour, true).length)
+    .map((k) => {
+      const c = hairReminder(k, { coloredAt: state.settings.hairColoredAt, startHour, now: occurrenceAt(k, rem.time, startHour) });
+      const dow = parseYmd(k).getDay();
+      return { ...rem, id: `${rem.id}-${dow}`, title: c.title, body: `${c.list}\n\nTimers and drawings: ${location.origin}${location.pathname}?go=hair`, days: [dow] };
+    });
+}
+
 /** What the bot needs: your plan and today's progress. No history, no body data. */
 export function buildSnapshot(state, today) {
   const day = state.days[today] || {};
   const next = state.program.days[nextDayIndex(state.program, state.sessions, today)];
   const doneToday = [...state.sessions].reverse().find((s) => s.date === today && !s.rest);
   const tg = state.meta.tg || {};
+  // Every step ticked in the Hair tab counts as done, so Telegram stays quiet.
+  const hairRem = state.reminders.find((r) => r.dynamic === 'hair');
+  const hairDone = hairRem ? occurrencesForDay(hairRem, today, state.settings.dayStartHour).filter((o) => isOccurrenceDone(hairRem, o, state)).map((o) => o.okey) : [];
   return {
     v: 4, // app build understands: stock packSize/since, missed, program.applySplit, sleep bed/wake
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -99,7 +120,7 @@ export function buildSnapshot(state, today) {
     pushReminders: !!state.meta.push?.enabled,
     lastEventId: tg.lastEventId || 0,
     targets: state.targets,
-    reminders: state.reminders.map(({ id, title, body, kind, time, start, end, every, enabled, days, icon, dynamic, actions }) => ({
+    reminders: state.reminders.flatMap((r) => (r.dynamic === 'hair' ? hairForBot(r, state, today) : [r])).map(({ id, title, body, kind, time, start, end, every, enabled, days, icon, dynamic, actions }) => ({
       id,
       title,
       body,
@@ -128,8 +149,8 @@ export function buildSnapshot(state, today) {
       // Dishes logged as a lunch/dinner are covered by that reminder's done mark, so they don't tick other meals.
       presetIds: [...new Set((day.foods || []).filter((f) => !f.meal).map((f) => f.presetId).filter(Boolean))],
       supps: day.supps || {},
-      done: Object.keys(day.done || {}),
-      missed: Object.keys(day.missed || {}),
+      done: [...new Set([...Object.keys(day.done || {}), ...hairDone])].map(hairBotKey),
+      missed: Object.keys(day.missed || {}).map(hairBotKey),
       trained: !!doneToday,
       steps: day.steps ?? null,
       sleep: day.sleep?.hours ?? null,
@@ -199,10 +220,10 @@ function applyOne(d, e, byId) {
       ops.setSupp(d, day, x.id, x.value !== false);
       break;
     case 'done':
-      ops.markDone(d, day, x.okey, true);
+      ops.markDone(d, day, hairAppKey(x.okey), true);
       break;
     case 'missed':
-      ops.markMissed(d, day, x.okey, true);
+      ops.markMissed(d, day, hairAppKey(x.okey), true);
       break;
     case 'body':
       ops.upsertBody(d, { date: day, weight: x.weight ?? '', waist: x.waist ?? '', chest: x.chest ?? '', arm: x.arm ?? '' });
@@ -242,8 +263,8 @@ function applyOne(d, e, byId) {
       if (ref.type === 'water') ops.removeWater(d, ref.day, rid);
       else if (ref.type === 'preset' || ref.type === 'food') ops.removeFood(d, ref.day, rid);
       else if (ref.type === 'supp') ops.setSupp(d, ref.day, ref.data.id, false);
-      else if (ref.type === 'done') ops.markDone(d, ref.day, ref.data.okey, false);
-      else if (ref.type === 'missed') ops.markMissed(d, ref.day, ref.data.okey, false);
+      else if (ref.type === 'done') ops.markDone(d, ref.day, hairAppKey(ref.data.okey), false);
+      else if (ref.type === 'missed') ops.markMissed(d, ref.day, hairAppKey(ref.data.okey), false);
       else if (ref.type === 'sleep') ops.setSleep(d, ref.day, null);
       else if (ref.type === 'steps') ops.setSteps(d, ref.day, null);
       else if (ref.type === 'workout') d.sessions = d.sessions.filter((s) => s.id !== rid);

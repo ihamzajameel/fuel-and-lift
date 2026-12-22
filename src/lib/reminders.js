@@ -1,5 +1,6 @@
 import { addDays, dayKey, fromMin, parseYmd, toMin } from './time';
 import { dayTotals, fmtL, waterPaceTarget } from './nutrition';
+import { hairProgress, hairReminder, hairSteps } from './hair';
 
 /** All clock times a reminder fires at, in logical-day order. */
 export function slotTimes(rem, startHour = 4) {
@@ -26,6 +27,7 @@ export function occurrenceAt(key, hhmm, startHour = 4) {
 export function occurrencesForDay(rem, key, startHour = 4, includeDisabled = false) {
   if (!rem.enabled && !includeDisabled) return [];
   if (rem.days?.length && !rem.days.includes(parseYmd(key).getDay())) return [];
+  if (rem.since && key < rem.since) return [];
   return slotTimes(rem, startHour).map((t) => ({
     okey: `${rem.id}@${key}@${t}`,
     id: rem.id,
@@ -63,12 +65,17 @@ export function nextOccurrence(reminders, nowMs, startHour = 4) {
   return null;
 }
 
-/** Title/body for a firing reminder; hydration reminders include live pacing numbers. */
-export function reminderContent(rem, state, nowMs = Date.now()) {
+const hairOpts = (state) => ({ coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour });
+
+/**
+ * Title/body for a reminder; hydration includes live pacing numbers, hair the steps for that weekday
+ * (`key`: the reminder's day, today by default).
+ */
+export function reminderContent(rem, state, nowMs = Date.now(), key = dayKey(new Date(nowMs), state.settings.dayStartHour)) {
+  if (rem.dynamic === 'hair') return hairReminder(key, { ...hairOpts(state), now: nowMs });
   if (rem.dynamic === 'water') {
     const start = state.settings.dayStartHour;
-    const key = dayKey(new Date(nowMs), start);
-    const drank = dayTotals(state.days[key]).water;
+    const drank = dayTotals(state.days[dayKey(new Date(nowMs), start)]).water;
     const pace = waterPaceTarget(new Date(nowMs), state.targets, start);
     const behind = pace - drank;
     const ask = behind > 250 ? Math.min(400, Math.ceil(behind / 50) * 50) : 250;
@@ -127,6 +134,7 @@ export function isOccurrenceDone(rem, occ, state) {
   if (a.openTab === 'train' && state.sessions.some((s) => s.date === occ.dayKey && !s.rest)) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets, rem.id))) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && mealFood(day, rem.id)) return true;
+  if (rem.dynamic === 'hair' && hairProgress(hairSteps(occ.dayKey, hairOpts(state)), day.hair).complete) return true;
   if (a.sleepUsual && day.sleep?.hours) return true;
   if (a.stepsPrompt && day.steps != null) return true;
   return false;

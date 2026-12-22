@@ -226,12 +226,18 @@ function ReminderSheet({ value, onClose }) {
       }
     >
       <div className="space-y-4">
-        <Field label="Title">
-          <TextInput value={r.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Take vitamin D" />
-        </Field>
-        <Field label="Message">
-          <textarea value={r.body} onChange={(e) => set({ body: e.target.value })} rows={2} className="w-full rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-fg placeholder:text-faint focus:border-accent focus:outline-none" placeholder="Details shown in the notification" />
-        </Field>
+        {r.dynamic === 'hair' ? (
+          <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">The message changes with the day: it lists that day's steps from the Hair tab.</p>
+        ) : (
+          <>
+            <Field label="Title">
+              <TextInput value={r.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Take vitamin D" />
+            </Field>
+            <Field label="Message">
+              <textarea value={r.body} onChange={(e) => set({ body: e.target.value })} rows={2} className="w-full rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-fg placeholder:text-faint focus:border-accent focus:outline-none" placeholder="Details shown in the notification" />
+            </Field>
+          </>
+        )}
         <Segmented
           value={r.kind}
           onChange={(v) => set({ kind: v })}
