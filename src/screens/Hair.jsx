@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Check, ChevronDown, Droplets, Palette, Play, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
-import { Button, Card, Chip, ScreenHeader, TONES, cx } from '../components/ui';
+import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, hairDay, skipReason } from '../lib/hair';
@@ -18,6 +18,7 @@ export default function Hair() {
   const [picked, setPicked] = useState(null); // a day of this week; null = today
   const [guided, setGuided] = useState(() => new URLSearchParams(location.search).get('go') === 'hair-start');
   const [swapping, setSwapping] = useState(false);
+  const [every, setEvery] = useState(false); // change this weekday for good, not just the one day
   const [guideOpen, setGuideOpen] = useState(false);
   const guide = useRef(null);
   const closeGuided = useCallback(() => setGuided(false), []);
@@ -25,6 +26,7 @@ export default function Hair() {
   const isToday = key === today;
   const canTick = key <= today; // forgot to tick yesterday? you still can
   const day = hairDay(state, key, now);
+  const dayName = DAY_NAMES[parseYmd(key).getDay()];
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const due = coloringDue(state, today);
@@ -38,12 +40,25 @@ export default function Hair() {
     setPicked(k === today ? null : k);
     setSwapping(false);
   };
+  const toggleSwap = () => {
+    setEvery(false);
+    setSwapping((v) => !v);
+  };
   const swap = (id) => {
-    if (id === day.id) return setSwapping(false);
-    const before = state.days[key]?.hairType || null;
-    mutate((d) => ops.setHairType(d, key, id === day.usual ? null : id));
     setSwapping(false);
-    toast(`${isToday ? 'Today' : DAY_NAMES[parseYmd(key).getDay()]} is now: ${HAIR_TYPES[id].name.toLowerCase()}`, { label: 'Undo', run: () => mutate((d) => ops.setHairType(d, key, before)) });
+    if (id === day.id && (!every || id === day.usual)) return;
+    const before = state.days[key]?.hairType || null;
+    const usualBefore = state.settings.hairUsual;
+    mutate((d) => (every ? ops.setHairUsual(d, key, id) : ops.setHairType(d, key, id === day.usual ? null : id)));
+    toast(`${every ? `Every ${dayName}` : isToday ? 'Today' : dayName} is now: ${HAIR_TYPES[id].name.toLowerCase()}`, {
+      label: 'Undo',
+      run: () =>
+        mutate((d) => {
+          if (usualBefore) d.settings.hairUsual = usualBefore;
+          else delete d.settings.hairUsual;
+          ops.setHairType(d, key, before);
+        }),
+    });
   };
   const tickAll = () => {
     const before = { ...day.ticks };
@@ -94,7 +109,7 @@ export default function Hair() {
         )}
 
         <Card
-          title={isToday ? 'Today' : DAY_NAMES[parseYmd(key).getDay()]}
+          title={isToday ? 'Today' : dayName}
           icon={Droplets}
           iconClass="text-water"
           right={canTick && <span className={cx('tnum text-sm font-medium', day.finished ? 'text-accent' : 'text-muted')}>{day.finished ? 'Done' : `${day.done} of ${day.total}`}</span>}
@@ -102,7 +117,7 @@ export default function Hair() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-xl font-bold tracking-tight">{day.type.name}</p>
             {key >= today && !day.finished && (
-              <Button size="sm" variant="ghost" icon={ArrowLeftRight} aria-expanded={swapping} onClick={() => setSwapping((v) => !v)}>
+              <Button size="sm" variant="ghost" icon={ArrowLeftRight} aria-expanded={swapping} onClick={toggleSwap}>
                 Change
               </Button>
             )}
@@ -110,7 +125,16 @@ export default function Hair() {
           {day.id !== day.usual && !swapping && <p className="mb-2 text-sm text-muted">Changed for this day only. Usually: {HAIR_TYPES[day.usual].name.toLowerCase()}.</p>}
           {swapping && (
             <div className="mb-3 rounded-xl bg-surface-2 p-3">
-              <p className="mb-2 text-sm text-muted">Do another routine {isToday ? 'today' : 'that day'} only:</p>
+              <Segmented
+                size="sm"
+                className="mb-3 !bg-surface"
+                value={every}
+                onChange={setEvery}
+                options={[
+                  { value: false, label: isToday ? 'Today only' : `This ${WEEKDAYS[parseYmd(key).getDay()]} only` },
+                  { value: true, label: `Every ${WEEKDAYS[parseYmd(key).getDay()]}` },
+                ]}
+              />
               <div className="flex flex-wrap gap-2">
                 {Object.entries(HAIR_TYPES).map(([id, t]) => (
                   <Chip key={id} active={id === day.id} aria-pressed={id === day.id} onClick={() => swap(id)}>

@@ -53,10 +53,25 @@ export const HAIR_TYPES = {
   rest: { name: 'Rest day', short: 'Rest', tone: 'kcal', steps: [S.noHeat, S.sweatRinse, S.oilDry] },
 };
 
+// The usual week, by the date it started, so days already done keep the routine they had.
 // Index = Date.getDay() (0 = Sunday)
-const WEEK = ['rest', 'deep', 'refresh', 'rinse', 'wash', 'refresh', 'deep'];
-/** The usual routine for that weekday. You can swap a single day: `days[key].hairType` (see hairDay). */
-export const hairType = (key) => WEEK[parseYmd(key).getDay()];
+const WEEKS = [
+  { from: '', week: ['rest', 'deep', 'refresh', 'rinse', 'wash', 'refresh', 'deep'] },
+  // Friday is a washing day; shampoo stays 3 times a week, evenly spaced (Mon, Wed, Fri).
+  { from: '2026-12-24', week: ['rest', 'deep', 'refresh', 'wash', 'refresh', 'deep', 'rinse'] },
+];
+const latest = (list, key) => list.findLast((x) => x.from <= key);
+
+/**
+ * The usual routine for that weekday: your own choice for it ("Every Friday"), else the usual week.
+ * `usual` is settings.hairUsual: { [weekday]: [{ from, type }] }, oldest first.
+ * A single day can also be swapped: `days[key].hairType` (see hairDay).
+ */
+export function hairType(key, usual) {
+  const dow = parseYmd(key).getDay();
+  const own = latest(usual?.[dow] || [], key)?.type;
+  return HAIR_TYPES[own] ? own : latest(WEEKS, key).week[dow];
+}
 
 // ---------- Coloring (every 2 months) ----------
 export const COLOR_WAIT_MS = 48 * 3600e3;
@@ -109,7 +124,7 @@ export function coloringDue(state, key) {
 /** Everything about one day's hair: its routine (swapped or usual), steps, ticks and whether it's finished. */
 export function hairDay(state, key, now = Date.now()) {
   const day = state.days[key];
-  const usual = hairType(key);
+  const usual = hairType(key, state.settings.hairUsual);
   const id = HAIR_TYPES[day?.hairType] ? day.hairType : usual;
   const steps = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour, now });
   const ticks = day?.hair || {};

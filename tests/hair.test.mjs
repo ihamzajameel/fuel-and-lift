@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coloringDue, hairDay, hairReminder, nextColoring } from '../src/lib/hair.js';
+import * as ops from '../src/lib/ops.js';
 import { ymd } from '../src/lib/time.js';
 
 const TUE = '2026-12-22';
@@ -10,10 +11,28 @@ const st = (days = {}, settings = {}) => ({ days, settings: { dayStartHour: 4, .
 const ids = (d) => d.steps.filter((s) => !s.skip).map((s) => s.id);
 
 test('usual week: shampoo 3 times, pre-shampoo twice, one rest day', () => {
-  const week = [21, 22, 23, 24, 25, 26, 27].map((d) => hairDay(st(), `2026-12-${d}`, at(d)));
-  assert.deepEqual(week.map((d) => d.id), ['deep', 'refresh', 'rinse', 'wash', 'refresh', 'deep', 'rest']);
+  const week = [28, 29, 30, 31, 32, 33, 34].map((d) => hairDay(st(), ymd(new Date(2026, 11, d)), at(d)));
+  assert.deepEqual(week.map((d) => d.id), ['deep', 'refresh', 'wash', 'refresh', 'deep', 'rinse', 'rest']);
   assert.equal(week.filter((d) => ids(d).includes('shampoo')).length, 3);
   assert.equal(week.filter((d) => ids(d).includes('pre')).length, 2);
+});
+
+test('the new week starts on 24 Dec 2026; days before it keep the old routine', () => {
+  const id = (d) => hairDay(st(), `2026-12-${d}`, at(d)).id;
+  assert.deepEqual([16, 17, 18, 19, 22, 23].map(id), ['rinse', 'wash', 'refresh', 'deep', 'refresh', 'rinse']);
+  assert.deepEqual([24, 25, 26, 27].map(id), ['refresh', 'deep', 'rinse', 'rest']);
+});
+
+test('"Every Friday" changes that weekday from then on, not earlier or other days', () => {
+  const s = st({ '2027-01-01': { hairType: 'rest' } });
+  const id = (k) => hairDay(s, k).id;
+  ops.setHairUsual(s, '2027-01-01', 'wash');
+  assert.deepEqual(['2026-12-25', '2027-01-01', '2027-01-08', '2027-01-07'].map(id), ['deep', 'wash', 'wash', 'refresh']);
+  assert.equal(hairReminder(s, '2027-01-08', new Date(2027, 0, 8, 11).getTime()).title, 'Hair: regular wash');
+  ops.setHairUsual(s, '2027-01-01', 'rinse'); // same day again: replaces, no pile-up
+  ops.setHairUsual(s, '2027-01-15', 'deep');
+  assert.deepEqual(['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22'].map(id), ['rinse', 'rinse', 'deep', 'deep']);
+  assert.equal(s.settings.hairUsual[5].length, 2);
 });
 
 test('swapping a day changes its steps and reminder, and only that day', () => {
@@ -23,7 +42,7 @@ test('swapping a day changes its steps and reminder, and only that day', () => {
   assert.equal(d.usual, 'refresh');
   assert.ok(ids(d).includes('shampoo'));
   assert.equal(hairReminder(s, TUE, at(22)).title, 'Hair: regular wash');
-  assert.equal(hairReminder(s, '2026-12-25', at(25)).title, 'Hair: no-wash refresh');
+  assert.equal(hairReminder(s, '2026-12-29', at(29)).title, 'Hair: no-wash refresh');
   assert.equal(hairDay(st({ [TUE]: { hairType: 'nonsense' } }), TUE).id, 'refresh');
 });
 

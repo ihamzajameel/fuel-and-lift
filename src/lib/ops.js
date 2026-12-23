@@ -1,5 +1,5 @@
 // Pure mutations on a draft (deep-copied) state. Use via mutate((d) => ops.x(d, ...)).
-import { uid } from './time';
+import { parseYmd, uid } from './time.js';
 
 export const ensureDay = (d, key) => {
   if (!d.days[key]) d.days[key] = { foods: [], water: [], supps: {}, done: {}, steps: null };
@@ -72,6 +72,14 @@ export function setHairType(d, key, type) {
   const day = ensureDay(d, key);
   if (type) day.hairType = type;
   else delete day.hairType;
+}
+
+/** Make a routine the usual one for that weekday, from that day on. Earlier weeks keep what they had. */
+export function setHairUsual(d, key, type) {
+  const dow = parseYmd(key).getDay();
+  const before = (d.settings.hairUsual?.[dow] || []).filter((x) => x.from < key);
+  d.settings.hairUsual = { ...d.settings.hairUsual, [dow]: [...before, { from: key, type }] };
+  setHairType(d, key, null);
 }
 
 /** Take back a "Done" given from the hair reminder. */
