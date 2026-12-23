@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Palette, Play, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
+import HairHow from '../components/HairHow';
 import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, hairDay, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
@@ -251,6 +252,7 @@ function Fold({ title, icon: Icon, iconClass, open: openProp, onToggle, children
 }
 
 function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
+  const [howOpen, setHowOpen] = useState(false);
   const why = skipReason(s);
   const mark = done ? <Check size={16} strokeWidth={3} aria-hidden /> : <span className="tnum text-xs font-semibold">{n}</span>;
   const markCls = cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2', done ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted');
@@ -275,7 +277,7 @@ function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
       ) : (
         <div className="flex items-start gap-3 py-2">{body}</div>
       )}
-      {!done && !s.skip && ((timers && s.timer) || s.guide) && (
+      {!done && !s.skip && ((timers && s.timer) || s.guide || s.how) && (
         <div className="flex flex-wrap gap-2 pb-2 pl-10">
           {timers &&
             s.timer?.map((sec) => (
@@ -287,6 +289,17 @@ function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
             <Button size="sm" icon={Wind} onClick={onGuide}>
               See how
             </Button>
+          )}
+          {s.how && (
+            <Button size="sm" icon={Lightbulb} aria-expanded={howOpen} onClick={() => setHowOpen((v) => !v)}>
+              {howOpen ? 'Hide' : 'See how'}
+            </Button>
+          )}
+          {s.how && howOpen && (
+            <div className="w-full">
+              <HairHow items={s.how} />
+              {s.tip && <p className="mt-2 text-sm leading-snug text-muted">{s.tip}</p>}
+            </div>
           )}
         </div>
       )}

@@ -7,6 +7,7 @@ import { useApp } from '../lib/app-context';
 import { useTicker, useWakeLock } from '../lib/hooks';
 import { Button, IconButton, cx } from './ui';
 import { StepAir, StepBrush, StepCool } from './BlowDryGuide';
+import HairHow from './HairHow';
 import { hairDay } from '../lib/hair';
 import { addDays, fmtDuration } from '../lib/time';
 import * as ops from '../lib/ops';
@@ -101,6 +102,7 @@ export default function HairGuided({ onClose }) {
                 {cur.step.optional && <p className="mt-1 text-base text-faint">Optional</p>}
               </div>
               {cur.step.timer && <StepTimer screen={cur} timer={timer} onStart={(sec) => start(cur, sec)} />}
+              {cur.step.how && <HairHow items={cur.step.how} large />}
               {cur.tip && (
                 <p className="flex gap-2.5 rounded-xl bg-surface p-3.5 text-base leading-snug">
                   <Lightbulb size={20} className="mt-0.5 shrink-0 text-carbs" aria-hidden />

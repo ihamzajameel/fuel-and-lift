@@ -21,7 +21,7 @@ export const HAIR_RULES = [
 
 // `timer`: seconds offered as one-tap timers. `optional` steps don't count toward "done".
 // `short`: how a main step reads in the one-line version (in-app reminder). `tip`: shown in guided mode.
-// `auto`: its timer starts by itself in guided mode.
+// `auto`: its timer starts by itself in guided mode. `how`: a short numbered how-to, behind "See how" in the list.
 const S = {
   damp: { id: 'damp', title: 'Damp your hair', detail: 'Cool or lukewarm water' },
   pre: { id: 'pre', short: 'Pre-shampoo', title: 'Pre-shampoo on lengths', detail: 'EverPure Bond Repair · 1.5–2 tsp · leave 5–10 min', timer: [300, 600], timerDone: 'Rinse it out now', tip: 'Mid-lengths and ends only, not the roots.' },
@@ -35,7 +35,20 @@ const S = {
   cool: { id: 'cool', short: 'Cool Shot', title: 'Cool Shot', detail: '20 s to lock it in', timer: [20], timerDone: 'Cool Shot done', tip: 'Keep the brush in the tips, twisted slightly in.' },
   oilTips: { id: 'oil-tips', title: 'Oil on tips', detail: '½ pump', optional: true },
   keepDry: { id: 'keep-dry', short: 'Keep hair dry', title: 'Keep hair dry in the shower' },
-  mist: { id: 'mist', short: '2–3 mists', title: 'Mist Tecni.art on dry lengths', detail: '2–3 sprays', tip: 'Mid-lengths and ends only, not the roots.' },
+  mist: {
+    id: 'mist',
+    short: '2–3 mists',
+    title: 'Mist Tecni.art on dry lengths',
+    detail: '2–3 sprays · 15–20 cm away',
+    how: [
+      'Start with fully dry hair. Loosen tangles with your fingers.',
+      'Hold the bottle 15–20 cm away, about a hand’s length.',
+      'Mist while moving your hand: fringe, top, then sides or back if needed. Middle to tips, not the roots.',
+      'Cover your eyes for the fringe. If any gets in, rinse with water.',
+      'Run your fingers through to spread it. Don’t rinse it out.',
+    ],
+    tip: 'Hair flat or greasy after? Use one mist less next time.',
+  },
   wait: { id: 'wait', short: 'Wait 60 s', title: 'Wait until dry to the touch', detail: '60 s before any heat', timer: [60], auto: true, timerDone: "If it's dry to the touch, start drying" },
   touchUp: { id: 'touch-up', short: 'Blow-dry touch-up', title: 'Quick blow-dry touch-up', detail: 'Round brush, nozzle down', guide: true, tip: 'Keep the dryer about 15 cm away and moving.' },
   waterRinse: { id: 'water-rinse', short: 'Cool rinse', title: 'Cool water rinse', detail: 'No shampoo today' },
