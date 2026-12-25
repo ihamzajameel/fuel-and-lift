@@ -88,6 +88,12 @@ export function clearSkinDone(d, key, part) {
   for (const k of Object.keys(day.done)) if (k.startsWith(`skin-${part}@`)) delete day.done[k];
 }
 
+/** Got the sunscreen (from that day on it's a morning step), or ran out of it (null). */
+export function setSunscreen(d, key) {
+  if (key) d.settings.sunscreen = key;
+  else delete d.settings.sunscreen;
+}
+
 /** Use retinol on these weekdays from that day on. Earlier days keep what they had. */
 export function setRetinolDays(d, key, days) {
   const before = (d.settings.retinol || []).filter((x) => x.from < key);

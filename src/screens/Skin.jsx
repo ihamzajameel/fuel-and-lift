@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Check, Moon, ScrollText, ShoppingBag, Sun } from 'lucide-react';
+import { Check, Moon, ScrollText, ShoppingBag, ShoppingCart, Sun } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, cx } from '../components/ui';
 import { CareSwitch, Fold, Step } from '../components/care';
-import { SKIN_PRODUCTS, SKIN_RULES, nextRetinol, retinolDays, skinPart } from '../lib/skin';
+import { SKIN_PRODUCTS, SKIN_RULES, hasSunscreen, nextRetinol, retinolDays, skinPart } from '../lib/skin';
 import { WEEKDAYS, addDays, parseYmd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -13,12 +13,19 @@ const nameOf = (key) => DAY_NAMES[parseYmd(key).getDay()];
 const MON_FIRST = [1, 2, 3, 4, 5, 6, 0];
 
 export default function Skin() {
-  const { state, today } = useStore();
+  const { state, mutate, today } = useStore();
+  const { toast } = useApp();
   const [picked, setPicked] = useState(null); // a day of this week; null = today
   const key = picked || today;
   const isToday = key === today;
   const pick = (k) => setPicked(k === today ? null : k);
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
+  const spf = hasSunscreen(state, today);
+  const setSpf = (on) => {
+    const before = state.settings.sunscreen || null;
+    mutate((d) => ops.setSunscreen(d, on ? today : null));
+    toast(on ? 'Sunscreen added to your mornings' : 'Sunscreen taken out until you buy more', { label: 'Undo', run: () => mutate((d) => ops.setSunscreen(d, before)) });
+  };
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 
   return (
@@ -53,6 +60,20 @@ export default function Skin() {
           })}
         </div>
 
+        {!spf && (
+          <div className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3">
+            <p className="flex items-start gap-2.5 text-sm leading-snug">
+              <ShoppingCart size={18} className="mt-px shrink-0 text-warn" aria-hidden />
+              <span>
+                <span className="font-semibold">Sunscreen still to buy.</span> Until then, wear a cap and walk in the shade.
+              </span>
+            </p>
+            <Button size="sm" icon={Check} className="mt-2.5 ml-7" onClick={() => setSpf(true)}>
+              I have it, add it to mornings
+            </Button>
+          </div>
+        )}
+
         <Part part="am" title={isToday ? 'This morning' : `${nameOf(key)} morning`} icon={Sun} iconClass="text-carbs" dayKey={key} />
         <Part part="pm" title={isToday ? 'Tonight' : `${nameOf(key)} night`} icon={Moon} iconClass="text-water" dayKey={key} />
         {!isToday && (
@@ -83,6 +104,14 @@ export default function Skin() {
                 </p>
                 <p className="text-[15px] leading-snug font-semibold">{p.name}</p>
                 <p className="mt-0.5 text-sm text-muted">{[p.size, p.when].filter(Boolean).join(' · ')}</p>
+                {p.id === 'spf' &&
+                  (spf ? (
+                    <Button size="sm" className="mt-2" onClick={() => setSpf(false)}>
+                      I’ve run out
+                    </Button>
+                  ) : (
+                    <p className="mt-0.5 text-sm font-medium text-warn">Still to buy</p>
+                  ))}
               </li>
             ))}
           </ul>
@@ -149,16 +178,16 @@ function Part({ part, title, icon, iconClass, dayKey: key }) {
   );
 }
 
-/** Which nights are retinol nights. Starts with 3 a week; add more as your skin gets used to it. */
+/** Which nights are retinol nights: 3 a week to start with. Every night only makes sense with sunscreen in the morning. */
 function RetinolNights() {
   const { state, mutate, today } = useStore();
   const { toast } = useApp();
   const days = retinolDays(state, today);
-  const toggle = (dow) => {
+  const spf = hasSunscreen(state, today);
+  const save = (next, message) => {
     const before = state.settings.retinol;
-    const next = days.includes(dow) ? days.filter((x) => x !== dow) : [...days, dow];
     mutate((d) => ops.setRetinolDays(d, today, next));
-    toast(`${DAY_NAMES[dow]}: ${next.includes(dow) ? 'retinol night' : 'no retinol'}`, {
+    toast(message, {
       label: 'Undo',
       run: () =>
         mutate((d) => {
@@ -166,6 +195,10 @@ function RetinolNights() {
           else delete d.settings.retinol;
         }),
     });
+  };
+  const toggle = (dow) => {
+    const on = !days.includes(dow);
+    save(on ? [...days, dow] : days.filter((x) => x !== dow), `${DAY_NAMES[dow]}: ${on ? 'retinol night' : 'no retinol'}`);
   };
   return (
     <Card title="Retinol nights" icon={Moon} iconClass="text-water" right={<span className="tnum text-sm font-medium text-muted">{days.length} a week</span>}>
@@ -177,8 +210,15 @@ function RetinolNights() {
         ))}
       </div>
       <p className="mt-3 text-sm leading-snug text-muted">
-        Your skin needs time to get used to retinol. Keep 3 nights a week for the first 4 weeks. If it doesn’t sting or peel, tap one more day here, and wait 2 weeks before adding another. If it does, go back to fewer nights.
+        {spf
+          ? 'If your skin is already used to retinol, you can use it every night. New to it? Keep 3 nights for 4 weeks, then add one night every 2 weeks. If it stings or peels, go back to fewer nights.'
+          : 'Keep it to 3 nights until you have sunscreen, because retinol makes your skin more sensitive to the sun.'}
       </p>
+      {spf && days.length < 7 && (
+        <Button size="sm" icon={Moon} className="mt-3" onClick={() => save([...MON_FIRST], 'Retinol every night')}>
+          Use it every night
+        </Button>
+      )}
     </Card>
   );
 }

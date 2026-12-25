@@ -112,7 +112,7 @@ const LUNCH_BODY = 'Rice bowl + chicken, 2 roti + chana daal, or 2 roti + chicke
 export const DEFAULT_REMINDERS = [
   R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }, { days: MON_SAT }),
   R('hair', 'Hair routine', '11:00', "Open Care → Hair in Fuel & Lift for today's steps.", 'scissors', { openTab: 'hair' }, { dynamic: 'hair' }),
-  R('skin-am', 'Skin: morning', '11:30', 'Wash face, CeraVe lotion, sunscreen on face and forearms, Hermès lotion on the body.', 'sparkles', { openTab: 'skin' }, { dynamic: 'skin' }),
+  R('skin-am', 'Skin: morning', '11:30', 'Wash face, CeraVe lotion, sunscreen if you have it, Hermès lotion on the body.', 'sparkles', { openTab: 'skin' }, { dynamic: 'skin' }),
   R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
   R('coffee', 'Black coffee', '13:00', 'Your daily black coffee. At 1 PM it has worn off well before your 2 AM bedtime.', 'cup', { presetIds: ['coffee'] }),
   R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana', 'lunch-roti-chicken'] }),

@@ -21,7 +21,21 @@ test('retinol on Mon, Wed and Fri nights only; other nights skip it and the dryi
 });
 
 test('no retinol in the morning; sunscreen comes after the lotion', () => {
-  for (const k of [FRI, SAT, MON]) assert.deepEqual(ids(skinPart(st(), k, 'am')), ['wash', 'lotion', 'spf', 'body']);
+  for (const k of [FRI, SAT, MON]) assert.deepEqual(ids(skinPart(st({}, { sunscreen: FRI }), k, 'am')), ['wash', 'lotion', 'spf', 'body']);
+});
+
+test('sunscreen is a step only from the day it is bought; a ticked day keeps it', () => {
+  const d = st();
+  assert.deepEqual(ids(skinPart(d, SAT, 'am')), ['wash', 'lotion', 'body']);
+  assert.match(skinReminder(d, SAT, 'am').list, /No sunscreen yet: wear a cap/);
+  assert.doesNotMatch(skinReminder(d, SAT, 'am').list, /SPF/);
+  ops.setSunscreen(d, SAT);
+  assert.equal(skinPart(d, FRI, 'am').total, 3);
+  assert.equal(skinPart(d, SAT, 'am').total, 4);
+  ops.toggleSkinStep(d, SAT, 'am', 'spf');
+  ops.setSunscreen(d, null);
+  assert.equal(skinPart(d, SAT, 'am').total, 4);
+  assert.equal(skinPart(d, MON, 'am').total, 3);
 });
 
 test('changing the nights keeps earlier days as they were', () => {
@@ -50,7 +64,7 @@ test('ticking every step finishes that part only; "Done" from a reminder can be 
 });
 
 test('reminder text', () => {
-  const am = skinReminder(st(), FRI, 'am');
+  const am = skinReminder(st({}, { sunscreen: FRI }), FRI, 'am');
   assert.equal(am.title, 'Skin: morning');
   assert.match(am.list, /^1\. Wash your face: .*\n2\. CeraVe lotion.*\n3\. Sunscreen on face and forearms/);
   assert.equal(skinReminder(st(), FRI, 'pm').title, 'Skin: retinol night');

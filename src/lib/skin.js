@@ -23,7 +23,7 @@ export const SKIN_RULES = [
 const WASH = { id: 'wash', title: 'Wash your face', short: 'Wash', detail: 'CeraVe Foaming Cleanser · lukewarm water · pat dry' };
 const AM = [
   WASH,
-  { id: 'lotion', title: 'CeraVe lotion on your face', short: 'CeraVe lotion', detail: 'Thin layer · wait 1–2 min until absorbed', timer: [120], timerDone: 'Sunscreen next' },
+  { id: 'lotion', title: 'CeraVe lotion on your face', short: 'CeraVe lotion', detail: 'Thin layer · wait 1–2 min until absorbed', timer: [120], timerDone: 'Lotion absorbed' },
   {
     id: 'spf',
     title: 'Sunscreen on face and forearms',
@@ -72,6 +72,9 @@ export function retinolDays(state, key) {
 }
 export const isRetinolNight = (state, key) => retinolDays(state, key).includes(parseYmd(key).getDay());
 
+/** Do you have sunscreen on that day? The step appears once it's bought (`settings.sunscreen` = the day you got it). */
+export const hasSunscreen = (state, key) => !!state.settings.sunscreen && key >= state.settings.sunscreen;
+
 /** The next retinol night after `key`, or null if there are none. */
 export function nextRetinol(state, key) {
   for (let i = 1; i <= 7; i++) {
@@ -87,7 +90,7 @@ export function skinPart(state, key, part) {
   const ticks = day?.skin?.[part] || {};
   // A tick keeps a past night as it was done, whatever the nights are now.
   const retinol = part === 'pm' && (isRetinolNight(state, key) || !!ticks.retinol);
-  const steps = part === 'am' ? AM : PM.filter((s) => !s.retinol || retinol);
+  const steps = part === 'am' ? AM.filter((s) => s.id !== 'spf' || hasSunscreen(state, key) || ticks.spf) : PM.filter((s) => !s.retinol || retinol);
   const done = steps.filter((s) => ticks[s.id]).length;
   const complete = done === steps.length;
   const marked = Object.keys(day?.done || {}).some((k) => k.startsWith(`skin-${part}@`));
@@ -99,7 +102,7 @@ export const skinPartOf = (rem) => (rem.id === 'skin-pm' ? 'pm' : 'am');
 export function skinReminder(state, key, part) {
   const { steps, retinol } = skinPart(state, key, part);
   const next = part === 'pm' && !retinol ? nextRetinol(state, key) : null;
-  const note = part === 'am' ? 'Sunscreen every morning, even for a short walk' : retinol ? 'Retinol at night only, never in the day' : `No retinol tonight${next ? `. Next: ${DAY_NAMES[parseYmd(next).getDay()]} night` : ''}`;
+  const note = part === 'am' ? (hasSunscreen(state, key) ? 'Sunscreen every morning, even for a short walk' : 'No sunscreen yet: wear a cap and walk in the shade') : retinol ? 'Retinol at night only, never in the day' : `No retinol tonight${next ? `. Next: ${DAY_NAMES[parseYmd(next).getDay()]} night` : ''}`;
   return {
     title: part === 'am' ? 'Skin: morning' : retinol ? 'Skin: retinol night' : 'Skin: night',
     body: `${steps.map((s) => s.short).join(' → ')}. ${note}`,
