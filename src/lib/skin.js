@@ -10,7 +10,6 @@ export const SKIN_PRODUCTS = [
   { id: 'cleanser', role: 'Cleanser', brand: 'CeraVe', name: 'Foaming Cleanser', size: '236 ml', when: 'Morning and night' },
   { id: 'lotion', role: 'Face moisturizer', brand: 'CeraVe', name: 'Moisturizing Lotion', size: '236 ml', when: 'Morning and night' },
   { id: 'spf', role: 'Sunscreen', brand: 'La Roche-Posay', name: 'Anthelios UVMune 400 Invisible Fluid SPF 50+', size: '50 ml', when: 'Every morning, face and forearms' },
-  { id: 'spf-arms', role: 'Backup sunscreen for arms', brand: 'L’Oréal', name: 'UV Defender Invisible Fluid SPF 50+', when: 'Optional' },
   { id: 'retinol', role: 'Night treatment', brand: 'CeraVe', name: 'Resurfacing Retinol Serum', size: '30 ml', when: 'Retinol nights only' },
   { id: 'body', role: 'Body lotion', brand: 'Hermès', name: 'Eau de Rhubarbe Écarlate Body Lotion', size: '200 ml', when: 'After your shower, never on the face' },
 ];
@@ -33,7 +32,7 @@ const AM = [
     how: [
       'For the face, squeeze a line along your index and middle fingers. That’s about 1 teaspoon.',
       'Spread it over the face, ears and any uncovered neck. Keep it out of your eyes.',
-      'Use more for the forearms and backs of your hands. The L’Oréal one works here too.',
+      'Use more of the same sunscreen for your forearms and the backs of your hands.',
       'Never mix it with lotion in your hands. On the face it always goes on last.',
     ],
     tip: 'Outside for longer? Put it on again every 2 hours, or after sweating.',

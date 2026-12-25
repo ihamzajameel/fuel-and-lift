@@ -4,7 +4,7 @@ import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, cx } from '../components/ui';
 import { CareSwitch, Fold, Step } from '../components/care';
-import { SKIN_PRODUCTS, SKIN_RULES, isRetinolNight, nextRetinol, retinolDays, skinPart } from '../lib/skin';
+import { SKIN_PRODUCTS, SKIN_RULES, nextRetinol, retinolDays, skinPart } from '../lib/skin';
 import { WEEKDAYS, addDays, parseYmd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -177,7 +177,7 @@ function RetinolNights() {
         ))}
       </div>
       <p className="mt-3 text-sm leading-snug text-muted">
-        Start with 3 nights. After about 4 weeks with no stinging or peeling, add one night at a time.{isRetinolNight(state, today) ? '' : ' Tonight is a night off.'}
+        Your skin needs time to get used to retinol. Keep 3 nights a week for the first 4 weeks. If it doesn’t sting or peel, tap one more day here, and wait 2 weeks before adding another. If it does, go back to fewer nights.
       </p>
     </Card>
   );
