@@ -6,6 +6,8 @@
 // Changes are detected by comparing against a small summary of what was last synced (hashes + ids),
 // so the rest of the app never has to know about sync.
 
+export const SYNC_BASE_KEY = 'fuel-lift:syncBase'; // { rev, sum }: what the server holds, as hashes + ids
+
 export const SECTIONS = ['profile', 'targets', 'settings', 'supplements', 'presets', 'reminders', 'program', 'activeSession'];
 
 // Fields that belong to one device only and never travel between devices.

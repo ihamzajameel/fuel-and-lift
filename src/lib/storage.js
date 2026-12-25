@@ -1,13 +1,43 @@
-import { applyPlanV10, applyPlanV11, applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, applyPlanV9, ensureWeeklySplit, makeDefaultState } from './defaults';
-import { dayKey } from './time';
+import { applyPlanV10, applyPlanV11, applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, applyPlanV9, ensureWeeklySplit, makeDefaultState, PLAN_VERSION } from './defaults.js';
+import { SYNC_BASE_KEY, summarize } from './merge.js';
+import { dayKey } from './time.js';
 
 export const STORAGE_KEY = 'fuel-lift:v1';
+// The safety copy: your data as it last loaded fine, refreshed about once a day and before every plan upgrade.
+const SAFETY_KEY = 'fuel-lift:safety';
+const SAFETY_AT = 'fuel-lift:safetyAt';
+const UNREADABLE_KEY = 'fuel-lift:unreadable'; // data that couldn't be read, set aside instead of overwritten
+const SAFETY_EVERY = 20 * 3600e3;
 
-export function migrate(raw) {
+const todayOf = (d) => dayKey(new Date(), d.settings.dayStartHour);
+/** Plan upgrades, oldest first: [version, change]. */
+const STEPS = [
+  [
+    2,
+    (d) => {
+      applyPlanV2(d, todayOf(d));
+      d.meta.planNotice = true;
+    },
+  ],
+  [3, applyPlanV3],
+  [4, applyPlanV4],
+  [5, applyPlanV5],
+  [6, applyPlanV6],
+  [7, applyPlanV7],
+  [8, applyPlanV8],
+  [9, (d) => applyPlanV9(d, todayOf(d))],
+  [10, applyPlanV10],
+  [11, (d) => applyPlanV11(d, todayOf(d))],
+];
+
+/** What happened while loading, for one message when the app opens: { restoredAt } or { stuckAt }. */
+export const loadInfo = {};
+
+export function migrate(raw, steps = STEPS) {
   const d = makeDefaultState();
   const s = raw && typeof raw === 'object' ? raw : {};
   const plan = Number(s.meta?.plan) || 1;
-  const out = {
+  let out = {
     ...d,
     ...s,
     profile: { ...d.profile, ...(s.profile || {}) },
@@ -24,35 +54,101 @@ export function migrate(raw) {
     version: d.version,
   };
   out.meta.plan = plan;
-  if (plan < 2) {
-    applyPlanV2(out, dayKey(new Date(), out.settings.dayStartHour));
-    out.meta.planNotice = true;
-  } else ensureWeeklySplit(out);
-  if (out.meta.plan < 3) applyPlanV3(out);
-  if (out.meta.plan < 4) applyPlanV4(out);
-  if (out.meta.plan < 5) applyPlanV5(out);
-  if (out.meta.plan < 6) applyPlanV6(out);
-  if (out.meta.plan < 7) applyPlanV7(out);
-  if (out.meta.plan < 8) applyPlanV8(out);
-  if (out.meta.plan < 9) applyPlanV9(out, dayKey(new Date(), out.settings.dayStartHour));
-  if (out.meta.plan < 10) applyPlanV10(out);
-  if (out.meta.plan < 11) applyPlanV11(out, dayKey(new Date(), out.settings.dayStartHour));
+  if (plan >= 2) ensureWeeklySplit(out);
+  // Each step works on its own copy. If one fails, your data stays as it was and that step is tried again next time.
+  for (const [version, change] of steps) {
+    if (out.meta.plan >= version) continue;
+    const next = structuredClone(out);
+    try {
+      change(next);
+    } catch (e) {
+      console.warn(`Plan upgrade ${version} failed`, e);
+      loadInfo.stuckAt = version;
+      break;
+    }
+    out = next;
+  }
   return out;
 }
 
-export function loadState() {
+const parseState = (raw) => {
+  const s = JSON.parse(raw);
+  if (!s || typeof s !== 'object' || !s.days) throw new Error('Not Fuel & Lift data');
+  return s;
+};
+const hasData = (s) => Object.keys(s.days || {}).length > 0 || s.sessions?.length > 0;
+
+/** Refresh the safety copy with data that just loaded fine. Empty data never replaces it. */
+function keepSafetyCopy(raw, saved) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return migrate(JSON.parse(raw));
+    const age = Date.now() - (Number(localStorage.getItem(SAFETY_AT)) || 0);
+    const upgrading = (Number(saved.meta?.plan) || 1) < PLAN_VERSION;
+    if (!hasData(saved) || (age >= 0 && age < SAFETY_EVERY && !upgrading)) return;
+    localStorage.setItem(SAFETY_KEY, raw);
+    localStorage.setItem(SAFETY_AT, String(Date.now()));
+  } catch (e) {
+    console.warn('Could not keep a safety copy', e);
+  }
+}
+
+/** The safety copy: { at, days, sessions, raw }. Null if there is none. */
+export function safetyCopy() {
+  try {
+    const raw = localStorage.getItem(SAFETY_KEY);
+    if (!raw) return null;
+    const s = parseState(raw);
+    return { at: Number(localStorage.getItem(SAFETY_AT)) || 0, days: Object.keys(s.days).length, sessions: s.sessions?.length || 0, raw };
+  } catch {
+    return null;
+  }
+}
+
+/** For "Erase all data": nothing should be left behind. */
+export function clearSafetyCopy() {
+  for (const k of [SAFETY_KEY, SAFETY_AT, UNREADABLE_KEY]) localStorage.removeItem(k);
+}
+
+export function loadState(steps) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return makeDefaultState();
+    const saved = parseState(raw);
+    const state = migrate(saved, steps);
+    keepSafetyCopy(raw, saved);
+    return state;
   } catch (e) {
     console.warn('Could not read saved data', e);
+  }
+  try {
+    if (raw) localStorage.setItem(UNREADABLE_KEY, raw);
+  } catch {
+    /* storage full or blocked */
+  }
+  const copy = safetyCopy();
+  if (copy) {
+    try {
+      const state = migrate(JSON.parse(copy.raw), steps);
+      // Tell sync this is what it last saw, so anything newer on the server is added back, not deleted.
+      localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ rev: -1, sum: summarize(state) }));
+      loadInfo.restoredAt = copy.at;
+      return state;
+    } catch (e) {
+      console.warn('Could not read the safety copy', e);
+    }
   }
   return makeDefaultState();
 }
 
 export function saveState(state) {
+  const text = JSON.stringify(state);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, text);
+    } catch {
+      clearSafetyCopy(); // out of space: today's data matters more than the copy
+      localStorage.setItem(STORAGE_KEY, text);
+    }
     return true;
   } catch (e) {
     console.warn('Could not save', e);

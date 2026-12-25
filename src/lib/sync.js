@@ -9,7 +9,7 @@ import { cloneProgram } from './defaults';
 import { hairAppKey, hairBotKey, hairReminder } from './hair';
 import { isOccurrenceDone, occurrenceAt, occurrencesForDay } from './reminders';
 import { addDays, parseYmd } from './time';
-import { mergeState, sameContent, stampChanges, summarize } from './merge';
+import { SYNC_BASE_KEY, mergeState, sameContent, stampChanges, summarize } from './merge';
 
 export const DEFAULT_BOT_URL = import.meta.env.VITE_BOT_URL || 'https://bot-production-7ba0497f.up.railway.app';
 
@@ -337,7 +337,6 @@ export function useBotSync({ state, mutate, today, latest, toast }) {
 }
 
 // ---------------------------------------------------------------- cross-device sync
-const BASE_KEY = 'fuel-lift:syncBase'; // { rev, sum }: what the server holds, as hashes + ids
 const STATUS_KEY = 'fuel-lift:syncStatus'; // { at, error }
 const readLS = (k) => {
   try {
@@ -366,7 +365,7 @@ const setStatus = (v) => {
 export async function syncOnce({ url, latest, apply }) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const startState = latest.current;
-    const base = readLS(BASE_KEY);
+    const base = readLS(SYNC_BASE_KEY);
     const local = stampChanges(startState, base?.sum, Date.now());
     const remote = await botApi(url, `/api/sync?since=${base ? base.rev : -1}`);
     let next = local;
@@ -388,7 +387,7 @@ export async function syncOnce({ url, latest, apply }) {
         throw e;
       }
     }
-    writeLS(BASE_KEY, { rev, sum: summarize(next) });
+    writeLS(SYNC_BASE_KEY, { rev, sum: summarize(next) });
     if (next !== startState) {
       const startSum = summarize(startState);
       apply((cur) => (cur === startState ? next : mergeState(stampChanges(cur, startSum, Date.now()), next)));
@@ -405,7 +404,7 @@ export async function adoptRemote({ url, latest, replace }) {
   if (!remote.doc) throw new Error('Nothing to copy yet. Open Fuel & Lift on your phone first so it uploads your data.');
   const local = latest.current;
   const next = { ...remote.doc, meta: { ...remote.doc.meta, push: local.meta?.push, tg: { ...(remote.doc.meta?.tg || {}), url, paired: true } } };
-  writeLS(BASE_KEY, { rev: remote.rev, sum: summarize(next) });
+  writeLS(SYNC_BASE_KEY, { rev: remote.rev, sum: summarize(next) });
   replace(next);
   setStatus({ at: Date.now(), error: null, rev: remote.rev });
 }

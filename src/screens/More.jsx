@@ -24,9 +24,9 @@ import Reminders from './Reminders';
 import { DEFAULT_BOT_URL, adoptRemote, botApi, deviceKey, syncOnce, syncStatus } from '../lib/sync';
 import { Laptop, Link2, RefreshCw, Smartphone as PhoneIcon } from 'lucide-react';
 import { energyEstimate, fmtHM, fromLen, kcalFromMacros, lenUnit, profileAge, sleepSpan, toLen } from '../lib/nutrition';
-import { makeBackup, parseBackup } from '../lib/storage';
+import { clearSafetyCopy, makeBackup, parseBackup, safetyCopy } from '../lib/storage';
 import { makeDefaultState } from '../lib/defaults';
-import { daysBetween, fmt12, uid, ymd } from '../lib/time';
+import { daysBetween, fmt12, fmtShortDate, fmtTime, uid, ymd } from '../lib/time';
 import { isIOS, isStandalone, notifPermission } from '../lib/notify';
 
 export default function More() {
@@ -79,6 +79,7 @@ function SettingsMain() {
   };
 
   // ---- backup ----
+  const [copy, setCopy] = useState(safetyCopy);
   const backupText = () => JSON.stringify(makeBackup(state), null, 1);
   const fileName = `fuel-lift-backup-${ymd(new Date())}.json`;
   // Android's share sheet only accepts a few file types (not .json), so the shared copy is a .txt with the same JSON inside.
@@ -120,17 +121,19 @@ function SettingsMain() {
       download();
     }
   };
+  const restore = (next, what) => {
+    const n = Object.keys(next.days).length;
+    const where = synced ? ' on this device and on your other linked devices' : '';
+    if (!confirm(`Restore ${what} (${n} logged days, ${next.sessions.length} workouts)? It replaces everything currently in the app${where}.`)) return;
+    replace(next);
+    toast('Backup restored');
+  };
   const onImport = async (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
     try {
-      const next = parseBackup(await f.text());
-      const n = Object.keys(next.days).length;
-      const where = synced ? ' on this device and on your other linked devices' : '';
-      if (!confirm(`Restore this backup (${n} logged days, ${next.sessions.length} workouts)? It replaces everything currently in the app${where}.`)) return;
-      replace(next);
-      toast('Backup restored');
+      restore(parseBackup(await f.text()), 'this backup');
     } catch (err) {
       alert(err.message);
     }
@@ -142,6 +145,8 @@ function SettingsMain() {
     }
     if (!confirm('Erase ALL data and start fresh? Export a backup first. This cannot be undone.')) return;
     if (!confirm('Really erase everything?')) return;
+    clearSafetyCopy();
+    setCopy(null);
     replace(makeDefaultState());
     toast('All data erased');
   };
@@ -431,6 +436,19 @@ function SettingsMain() {
             )}
           </div>
           <input ref={fileRef} type="file" accept="application/json,.json,text/plain,.txt" className="hidden" onChange={onImport} />
+          {copy && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-surface-2 p-3">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">Safety copy on this phone</p>
+                <p className="text-muted">
+                  {fmtShortDate(ymd(new Date(copy.at)))}, {fmtTime(copy.at)} · {copy.days} days, {copy.sessions} workouts
+                </p>
+              </div>
+              <Button size="sm" onClick={() => restore(parseBackup(copy.raw), 'the safety copy')}>
+                Restore
+              </Button>
+            </div>
+          )}
           {!synced && <p className="mt-2 text-xs text-faint">Turn on Devices & sync and your bot server keeps a full copy that updates automatically.</p>}
           <Button variant="danger" size="sm" icon={Trash2} className="mt-4" onClick={resetAll}>
             Erase all data

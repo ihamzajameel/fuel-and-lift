@@ -12,7 +12,8 @@ import FoodSheet from './components/FoodSheet';
 import { dueBetween, isOccurrenceDone, isOccurrenceMissed, occurrenceAt, reminderContent } from './lib/reminders';
 import { buzz, chime, showSystemNotification, unlockAudio } from './lib/notify';
 import * as ops from './lib/ops';
-import { dayKey, uid } from './lib/time';
+import { dayKey, fmtShortDate, uid, ymd } from './lib/time';
+import { loadInfo } from './lib/storage';
 import { ensureWeeklySplit } from './lib/defaults';
 import { useBotSync, useCloudSync } from './lib/sync';
 import { hairAppKey } from './lib/hair';
@@ -88,6 +89,11 @@ function Shell() {
 
   const toast = useCallback((text, action, ms) => setToastMsg({ id: uid(), text, action, ms }), []);
   const clearToast = useCallback(() => setToastMsg(null), []);
+  // Say so if the data had to be rescued while the app was opening.
+  useEffect(() => {
+    if (loadInfo.restoredAt) toast(`Your data was restored from the safety copy of ${fmtShortDate(ymd(new Date(loadInfo.restoredAt)))}`, null, 12000);
+    else if (loadInfo.stuckAt) toast('Part of an update didn’t finish. Your data is safe, and the app will try again.', null, 10000);
+  }, [toast]);
 
   // `done`: what to show when it ends; set for timers that aren't a rest between sets (hair routine).
   const startRest = useCallback((sec, label, total, done) => {
