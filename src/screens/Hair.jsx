@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, ScrollText, ShoppingBag, Sparkles, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, Scissors, ScrollText, ShoppingBag, Sparkles, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
+import BarberNote from '../components/BarberNote';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
+import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, KERATIN_PRODUCT, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -399,6 +400,8 @@ function Keratin() {
     set({ date: v < ok ? ok : v }, v < ok ? `Moved to ${withDay(ok)}, 4 weeks after coloring` : `Keratin planned for ${withDay(v)}`);
   };
   const over = k?.done && !k.sulfateFree;
+  const [note, setNote] = useState(false);
+  const closeNote = useCallback(() => setNote(false), []);
   return (
     <Card title="Keratin" icon={Sparkles} iconClass="text-carbs">
       {!k || over ? (
@@ -426,6 +429,13 @@ function Keratin() {
           <p className="mt-1 text-sm leading-snug text-muted">Always at least 4 weeks after coloring. If you color later, this moves too.</p>
           <p className="mt-3 mb-1.5 text-sm font-medium">Go ahead only if:</p>
           <HairHow items={KERATIN_CHECKS} />
+          <p className="mt-3 text-sm leading-snug text-muted">
+            <span className="font-medium text-fg">Take to your barber:</span> {KERATIN_PRODUCT}. Order it about 2 weeks before.
+          </p>
+          <Button className="mt-2.5 w-full" icon={Scissors} onClick={() => setNote(true)}>
+            Note for your barber
+          </Button>
+          <BarberNote state={state} today={today} open={note} onClose={closeNote} />
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

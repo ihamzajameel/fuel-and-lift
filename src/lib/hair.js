@@ -246,6 +246,31 @@ export function hairDay(state, key, now = Date.now()) {
 const withDay = (key) => `${WEEKDAYS[parseYmd(key).getDay()]} ${fmtShortDate(key)}`;
 
 /** One line about keratin on the days it matters: 2 weeks and 3 days before, then its aftercare. */
+export const KERATIN_PRODUCT = 'Salvatore Tanino Therapy Step B, 100 ml';
+
+/** What to show the barber, who applies the user's own product. `text` is the same note for copying or sending. */
+export function barberNote(state, key) {
+  const at = state.settings.hairColoredAt;
+  const next = coloringDue(state, key);
+  const k = keratinInfo(state, key);
+  // Until the coloring that comes before the keratin is done, name that one.
+  const color = next && k && next.left >= 0 && next.date <= k.date ? `around ${fmtShortDate(next.date)}` : at ? `on ${fmtShortDate(ymd(new Date(at)))}` : '';
+  const product = `Please use only my product: ${KERATIN_PRODUCT}. Don’t add or swap in another keratin product.`;
+  const hair = `My hair is colored${color ? ` (last ${color})` : ''} and breaks easily, so please be gentle.`;
+  const steps = [
+    'Test one small hidden section first. If it snaps or feels gummy, stop.',
+    'Wash with a clarifying shampoo.',
+    'Blow-dry until about half dry.',
+    'Apply strand by strand, about 1 cm off the scalp.',
+    'Leave on for at least 30 minutes.',
+    'Rinse with lukewarm to cold water.',
+    'Blow-dry completely.',
+    'Flat iron thin sections, 180°C maximum. The product says 10–20 passes; please use as few as possible.',
+  ];
+  const end = 'If the bottle’s instructions are different, follow the bottle. Please keep the room well ventilated.';
+  return { product, hair, steps, end, text: [product, hair, steps.map((s, i) => `${i + 1}. ${s}`).join('\n'), end].join('\n\n') };
+}
+
 export function keratinNote(state, key) {
   const k = keratinInfo(state, key);
   if (!k) return '';
@@ -254,9 +279,9 @@ export function keratinNote(state, key) {
     return k.since === KERATIN_SULFATE_FREE + 1 ? 'Keratin: the sulfate-free weeks are over. You can go back to Absolut Repair shampoo' : '';
   }
   const only = 'Only if your hair has stopped breaking';
-  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Get a sulfate-free shampoo first`;
+  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Time to order ${KERATIN_PRODUCT}`;
   if (k.left > 3 || k.left < -14) return '';
-  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}` : `Keratin was planned for ${withDay(k.date)}`;
+  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note for your barber is in the Hair tab` : `Keratin was planned for ${withDay(k.date)}`;
 }
 
 /**
