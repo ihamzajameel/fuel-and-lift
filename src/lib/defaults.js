@@ -2,7 +2,10 @@
 // Plan v2 (27 Nov 2026): lean bulk 74 → 80 kg while keeping belly fat down,
 // built around the real day: wake 10:30 AM, office 12–8:30 PM, gym ~10 PM, dinner at midnight, sleep 2 AM.
 
-export const PLAN_VERSION = 9;
+import { KERATIN_GAP, nextColoring } from './hair.js';
+import { addDays, ymd } from './time.js';
+
+export const PLAN_VERSION = 10;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -299,6 +302,15 @@ export const cloneProgram = (size) => {
   const t = PROGRAM_TEMPLATES[size];
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
+
+// ---------- Plan v10: keratin, 4 weeks after the next coloring ----------
+/** Only a first suggestion: it can be moved or removed in the Hair tab. */
+export function applyPlanV10(d) {
+  const at = d.settings.hairColoredAt;
+  if (at && !d.settings.keratin) d.settings.keratin = { date: addDays(ymd(nextColoring(at)), KERATIN_GAP) };
+  d.meta = { ...d.meta, plan: 10 };
+  return d;
+}
 
 // ---------- Plan v9: daily hair routine reminder ----------
 export function applyPlanV9(d, todayKey) {

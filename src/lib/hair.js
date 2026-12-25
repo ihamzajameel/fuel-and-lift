@@ -1,5 +1,5 @@
 // Hair care & styling routine: what to do each weekday, products, rules, and the coloring schedule.
-import { WEEKDAYS, dayKey, daysBetween, fmtShortDate, fmtTime, parseYmd, ymd } from './time.js';
+import { WEEKDAYS, addDays, dayKey, daysBetween, fmtShortDate, fmtTime, parseYmd, ymd } from './time.js';
 
 export const HAIR_PRODUCTS = [
   { id: 'pre', name: 'EverPure Bond Repair Treatment', brand: "L'Oréal", role: 'Pre-shampoo', amount: '1.5–2 tsp', when: '1–2× a week' },
@@ -96,6 +96,9 @@ const S = {
   airOrBlow: { id: 'air-or-blow', short: 'Air dry or blow-dry', title: 'Air dry or blow-dry', detail: 'Your choice', guide: true, tip: 'If you blow-dry: nozzle down, root to tip, then Cool Shot.' },
   noHeat: { id: 'no-heat', short: 'No heat today', title: 'No heat styling', detail: 'Leave the dryer off today' },
   sweatRinse: { id: 'sweat-rinse', short: 'Rinse if sweaty', title: 'Cool water rinse', detail: 'Only if sweaty', optional: true },
+  dryKeep: { id: 'dry-keep', short: 'Keep hair completely dry', title: 'Keep hair completely dry', detail: 'No washing, steam or heavy sweating. Cover it in the shower.' },
+  dryLoose: { id: 'dry-loose', short: 'Leave it loose', title: 'Leave it loose', detail: 'No clips, ties, hats or styling products' },
+  dryFix: { id: 'dry-fix', title: 'If it gets wet', detail: 'Dry it straight away', optional: true },
   oilDry: { id: 'oil-dry', short: '½ pump oil on tips if needed', title: 'Oil on dry tips', detail: '½ pump, only if needed', optional: true },
 };
 
@@ -105,6 +108,8 @@ export const HAIR_TYPES = {
   rinse: { name: 'Water rinse', short: 'Rinse', tone: 'water', steps: [S.waterRinse, S.cond, S.pat, S.oilDamp, S.airOrBlow] },
   wash: { name: 'Regular wash', short: 'Wash', tone: 'water', steps: [S.detangle, S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool] },
   rest: { name: 'Rest day', short: 'Rest', tone: 'kcal', steps: [S.noHeat, S.sweatRinse, S.oilDry] },
+  // Only right after a keratin treatment, so it can't be picked under "Change".
+  dry: { name: 'Keep it dry', short: 'Dry', tone: 'c', auto: true, steps: [S.dryKeep, S.dryLoose, S.dryFix] },
 };
 
 // The usual week, by the date it started, so days already done keep the routine they had.
@@ -138,12 +143,56 @@ export function nextColoring(at) {
   return n;
 }
 
+// ---------- Keratin (settings.keratin = { date, done }) ----------
+export const KERATIN_GAP = 28; // days between coloring and keratin, whichever comes first
+export const KERATIN_DRY = 3; // days after the treatment day with no water on the hair
+export const KERATIN_SULFATE_FREE = 90; // days to use a sulfate-free shampoo, so the result lasts
+const maxKey = (a, b) => (a > b ? a : b);
+
+/** The first day a keratin planned for `date` may happen: 4 weeks after the coloring before it (done, or due by then). */
+export function earliestKeratin(state, key, date) {
+  const at = state.settings.hairColoredAt;
+  if (!at) return key;
+  const first = addDays(ymd(new Date(at)), KERATIN_GAP);
+  const due = ymd(nextColoring(at));
+  // Color goes first. More than 2 weeks overdue means that coloring was skipped, so stop waiting for it.
+  const waiting = due <= date && daysBetween(key, due) >= -14;
+  return waiting ? maxKey(first, addDays(maxKey(due, key), KERATIN_GAP)) : first;
+}
+
+/** The keratin plan or the last treatment, seen from `key`. Null if there is none. */
+export function keratinInfo(state, key) {
+  const k = state.settings.keratin;
+  if (!k?.date) return null;
+  if (!k.done) {
+    const date = maxKey(k.date, earliestKeratin(state, key, k.date));
+    return { done: false, date, left: daysBetween(key, date) };
+  }
+  const since = daysBetween(k.date, key);
+  return {
+    done: true,
+    date: k.date,
+    since,
+    dry: since >= 0 && since <= KERATIN_DRY,
+    washFrom: addDays(k.date, KERATIN_DRY + 1),
+    sulfateFree: since >= 0 && since <= KERATIN_SULFATE_FREE,
+    until: addDays(k.date, KERATIN_SULFATE_FREE),
+  };
+}
+
+const AFTER_KERATIN = {
+  shampoo: { short: 'Sulfate-free shampoo', detail: 'Sulfate-free shampoo · 5 ml, not Absolut Repair', tip: 'Sulfates wash the keratin out faster. Cool or lukewarm water, never hot.' },
+  pre: { tip: 'After keratin, check that the salon or brand allows it. Mid-lengths and ends only.' },
+};
+
 /**
  * Steps for a day, with coloring applied: no pre-shampoo on the day you color, no shampoo for 48 h after.
  * A skipped step gets `skip` (the reason). `now` matters on the day the 48 h run out.
+ * `sulfateFree`: the weeks after a keratin treatment, when the shampoo changes.
  */
-export function hairSteps(key, { type = hairType(key), coloredAt, startHour = 4, now = Date.now() } = {}) {
-  const steps = HAIR_TYPES[type].steps.filter((s) => !s.from || s.from <= key);
+export function hairSteps(key, { type = hairType(key), coloredAt, sulfateFree, startHour = 4, now = Date.now() } = {}) {
+  const usual = HAIR_TYPES[type].steps.filter((s) => !s.from || s.from <= key);
+  const steps = sulfateFree ? usual.map((s) => (AFTER_KERATIN[s.id] ? { ...s, ...AFTER_KERATIN[s.id] } : s)) : usual;
   if (!coloredAt) return steps;
   const dyeDay = dayKey(new Date(coloredAt), startHour) === key;
   const okAt = coloredAt + COLOR_WAIT_MS;
@@ -167,20 +216,26 @@ export function hairProgress(steps, ticks = {}) {
 /** Why a step is skipped, in words. */
 export const skipReason = (s) => (s.skip === 'hold' ? `No shampoo until ${WEEKDAYS[new Date(s.okAt).getDay()]} ${fmtTime(s.okAt)}, 48 h after coloring` : s.skip);
 
-/** When the next coloring is due, seen from `key`: { date, left } (days, negative = overdue). Null if never set. */
+/**
+ * When the next coloring is due, seen from `key`: { date, left } (days, negative = overdue). Null if never set.
+ * A keratin done since the last coloring pushes it to 4 weeks after the treatment (`moved`).
+ */
 export function coloringDue(state, key) {
   const at = state.settings.hairColoredAt;
   if (!at) return null;
-  const date = ymd(nextColoring(at));
-  return { date, left: daysBetween(key, date) };
+  const usual = ymd(nextColoring(at));
+  const k = state.settings.keratin;
+  const date = k?.done && k.date >= ymd(new Date(at)) ? maxKey(usual, addDays(k.date, KERATIN_GAP)) : usual;
+  return { date, left: daysBetween(key, date), ...(date !== usual && { moved: true }) };
 }
 
 /** Everything about one day's hair: its routine (swapped or usual), steps, ticks and whether it's finished. */
 export function hairDay(state, key, now = Date.now()) {
   const day = state.days[key];
   const usual = hairType(key, state.settings.hairUsual);
-  const id = HAIR_TYPES[day?.hairType] ? day.hairType : usual;
-  const steps = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, startHour: state.settings.dayStartHour, now });
+  const keratin = keratinInfo(state, key);
+  const id = keratin?.dry ? 'dry' : HAIR_TYPES[day?.hairType] ? day.hairType : usual;
+  const steps = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, sulfateFree: keratin?.sulfateFree, startHour: state.settings.dayStartHour, now });
   const ticks = day?.hair || {};
   const prog = hairProgress(steps, ticks);
   const marked = hairMarkedDone(day);
@@ -188,6 +243,22 @@ export function hairDay(state, key, now = Date.now()) {
 }
 
 // ---------- Daily reminder ----------
+const withDay = (key) => `${WEEKDAYS[parseYmd(key).getDay()]} ${fmtShortDate(key)}`;
+
+/** One line about keratin on the days it matters: 2 weeks and 3 days before, then its aftercare. */
+export function keratinNote(state, key) {
+  const k = keratinInfo(state, key);
+  if (!k) return '';
+  if (k.done) {
+    if (k.dry) return `After keratin: no water on your hair until ${withDay(k.washFrom)}, then sulfate-free shampoo`;
+    return k.since === KERATIN_SULFATE_FREE + 1 ? 'Keratin: the sulfate-free weeks are over. You can go back to Absolut Repair shampoo' : '';
+  }
+  const only = 'Only if your hair has stopped breaking';
+  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Get a sulfate-free shampoo first`;
+  if (k.left > 3 || k.left < -14) return '';
+  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}` : `Keratin was planned for ${withDay(k.date)}`;
+}
+
 /**
  * The hair reminder's text for a day. `body` is one line for the app; `list` is the full numbered
  * steps for Telegram. Skipped steps (coloring) are left out and explained at the end.
@@ -200,10 +271,11 @@ export function hairReminder(state, key, now) {
   // From 3 days before the coloring is due until 2 weeks after (then it stops nagging).
   const due = coloringDue(state, key);
   const color = !due || due.left > 3 || due.left < -14 ? '' : due.left > 0 ? `Coloring due around ${fmtShortDate(due.date)}` : due.left === 0 ? 'Coloring is due today' : `Coloring was due ${fmtShortDate(due.date)}`;
+  const keratin = keratinNote(state, key);
   return {
     title: `Hair: ${type.name[0].toLowerCase()}${type.name.slice(1)}`,
-    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note, color].filter(Boolean).join('. '),
-    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : []), ...(color ? [`🎨 ${color}`] : [])].join('\n'),
+    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note, color, keratin].filter(Boolean).join('. '),
+    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : []), ...(color ? [`🎨 ${color}`] : []), ...(keratin ? [`💇 ${keratin}`] : [])].join('\n'),
   };
 }
 

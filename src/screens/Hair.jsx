@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, ScrollText, ShoppingBag, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, ScrollText, ShoppingBag, Sparkles, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, hairDay, skipReason } from '../lib/hair';
+import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -109,6 +109,13 @@ export default function Hair() {
           </p>
         )}
 
+        {keratinNote(state, today) && (
+          <p className="flex items-center gap-2.5 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-sm font-medium">
+            <Sparkles size={18} className="shrink-0 text-warn" aria-hidden />
+            {keratinNote(state, today)}
+          </p>
+        )}
+
         <Card
           title={isToday ? 'Today' : dayName}
           icon={Droplets}
@@ -117,13 +124,13 @@ export default function Hair() {
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-xl font-bold tracking-tight">{day.type.name}</p>
-            {key >= today && !day.finished && (
+            {key >= today && !day.finished && !day.type.auto && (
               <Button size="sm" variant="ghost" icon={ArrowLeftRight} aria-expanded={swapping} onClick={toggleSwap}>
                 Change
               </Button>
             )}
           </div>
-          {day.id !== day.usual && !swapping && <p className="mb-2 text-sm text-muted">Changed for this day only. Usually: {HAIR_TYPES[day.usual].name.toLowerCase()}.</p>}
+          {day.id !== day.usual && !day.type.auto && !swapping && <p className="mb-2 text-sm text-muted">Changed for this day only. Usually: {HAIR_TYPES[day.usual].name.toLowerCase()}.</p>}
           {swapping && (
             <div className="mb-3 rounded-xl bg-surface-2 p-3">
               <Segmented
@@ -137,7 +144,7 @@ export default function Hair() {
                 ]}
               />
               <div className="flex flex-wrap gap-2">
-                {Object.entries(HAIR_TYPES).map(([id, t]) => (
+                {Object.entries(HAIR_TYPES).filter(([, t]) => !t.auto).map(([id, t]) => (
                   <Chip key={id} active={id === day.id} aria-pressed={id === day.id} onClick={() => swap(id)}>
                     {t.name}
                     {id === day.usual && <span className="ml-1 text-xs font-normal text-muted">usual</span>}
@@ -197,6 +204,7 @@ export default function Hair() {
         </div>
 
         <Coloring />
+        <Keratin />
 
         <Fold title="Golden rules" icon={ScrollText} iconClass="text-carbs">
           <ul className="space-y-3">
@@ -322,7 +330,7 @@ function Coloring() {
     save(v);
     toast(text, { label: 'Undo', run: () => save(before) });
   };
-  const { date: next, left } = coloringDue(state, today) || {};
+  const { date: next, left, moved } = coloringDue(state, today) || {};
   return (
     <Card title="Coloring day" icon={Palette} iconClass="text-protein">
       {at ? (
@@ -335,6 +343,7 @@ function Coloring() {
       ) : (
         <p className="text-[15px] font-semibold">Every 2 months</p>
       )}
+      {moved && <p className="mt-1 text-sm leading-snug text-muted">Moved to 4 weeks after your keratin.</p>}
       <p className="mt-1 text-sm leading-snug text-muted">Skip the pre-shampoo that day, then wait 48 hours before using shampoo. Mark it here and the steps above adjust for you.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" icon={Palette} onClick={() => mark(Date.now(), 'Coloring saved. No shampoo for 48 hours.')}>
@@ -356,6 +365,92 @@ function Coloring() {
             }}
           />
         </label>
+      </div>
+    </Card>
+  );
+}
+
+const withDay = (k) => `${WEEKDAYS[parseYmd(k).getDay()]} ${fmtShortDate(k)}`;
+const KERATIN_CHECKS = [
+  'You’ve seen almost no short, broken pieces for a month.',
+  'The ingredients have no formaldehyde, formalin, methylene glycol or glyoxylic acid, and nothing starting with “glyoxyloyl”.',
+  'You already have a sulfate-free shampoo.',
+  'A test on a small hidden section went well.',
+];
+
+/** Keratin: planned at least 4 weeks after coloring; once done, 3 dry days, then sulfate-free shampoo for 90 days. */
+function Keratin() {
+  const { state, mutate, today } = useStore();
+  const { toast } = useApp();
+  const before = state.settings.keratin;
+  const k = keratinInfo(state, today);
+  const save = (v) =>
+    mutate((d) => {
+      if (v) d.settings.keratin = v;
+      else delete d.settings.keratin;
+    });
+  const set = (v, text) => {
+    save(v);
+    toast(text, { label: 'Undo', run: () => save(before) });
+  };
+  const pick = (v) => {
+    if (v <= today) return set({ date: v, done: true }, `Keratin saved for ${withDay(v)}`);
+    const ok = earliestKeratin(state, today, v);
+    set({ date: v < ok ? ok : v }, v < ok ? `Moved to ${withDay(ok)}, 4 weeks after coloring` : `Keratin planned for ${withDay(v)}`);
+  };
+  const over = k?.done && !k.sulfateFree;
+  return (
+    <Card title="Keratin" icon={Sparkles} iconClass="text-carbs">
+      {!k || over ? (
+        <>
+          <p className="text-[15px] font-semibold">{over ? `Last done ${fmtShortDate(k.date)}` : 'Not planned'}</p>
+          <p className="mt-1 text-sm leading-snug text-muted">Color first, then leave at least 4 weeks before a keratin. Pick a date and it’s checked for you.</p>
+        </>
+      ) : k.done ? (
+        <>
+          <p className="text-[15px]">
+            <span className="font-semibold">{k.dry ? `Keep it dry until ${withDay(k.washFrom)}` : `Sulfate-free shampoo until ${fmtShortDate(k.until)}`}</span>
+            <span className="text-muted"> · done {fmtShortDate(k.date)}</span>
+          </p>
+          <p className="mt-1 text-sm leading-snug text-muted">
+            {k.dry && `Then sulfate-free shampoo until about ${fmtShortDate(k.until)}. `}
+            Going back to Absolut Repair shampoo sooner is safe, but the keratin fades faster. If the salon or brand gave you other times, follow theirs.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-[15px]">
+            <span className="font-semibold">{k.left > 0 ? `Planned for ${withDay(k.date)}` : k.left === 0 ? 'Planned for today' : `Was planned for ${withDay(k.date)}`}</span>
+            {k.left > 0 && <span className="text-muted">{` · in ${k.left} ${k.left === 1 ? 'day' : 'days'}`}</span>}
+          </p>
+          <p className="mt-1 text-sm leading-snug text-muted">Always at least 4 weeks after coloring. If you color later, this moves too.</p>
+          <p className="mt-3 mb-1.5 text-sm font-medium">Go ahead only if:</p>
+          <HairHow items={KERATIN_CHECKS} />
+        </>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {k && !k.done && (
+          <Button size="sm" icon={Sparkles} onClick={() => set({ date: today, done: true }, 'Keratin saved. Keep your hair dry for 3 days.')}>
+            I did it today
+          </Button>
+        )}
+        {(!k?.done || over) && (
+          <label className="relative inline-flex h-9 items-center rounded-lg border border-line bg-surface-2 px-3 text-sm font-medium">
+            {k && !over ? 'Change date' : 'Pick a date'}
+            <input
+              type="date"
+              aria-label="Date of your keratin"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onClick={(e) => e.currentTarget.showPicker?.()}
+              onChange={(e) => e.target.value && pick(e.target.value)}
+            />
+          </label>
+        )}
+        {k && !over && (
+          <Button size="sm" variant="ghost" onClick={() => set(k.done ? { date: k.date } : null, k.done ? 'Marked as not done' : 'Keratin plan removed')}>
+            {k.done ? 'Not done' : 'Remove'}
+          </Button>
+        )}
       </div>
     </Card>
   );

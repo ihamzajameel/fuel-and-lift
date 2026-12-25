@@ -1,7 +1,8 @@
 // Hair routine: weekday plan, swapping a day, coloring rules and the reminder text. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coloringDue, hairDay, hairReminder, nextColoring } from '../src/lib/hair.js';
+import { applyPlanV10 } from '../src/lib/defaults.js';
+import { coloringDue, earliestKeratin, hairDay, hairReminder, keratinInfo, nextColoring } from '../src/lib/hair.js';
 import * as ops from '../src/lib/ops.js';
 import { ymd } from '../src/lib/time.js';
 
@@ -87,4 +88,55 @@ test('coloring due note: from 3 days before until 2 weeks after', () => {
   assert.match(hairReminder(s, '2027-01-08', at(39)).list, /🎨 Coloring was due/);
   assert.doesNotMatch(hairReminder(s, '2027-01-09', at(40)).list, /🎨/);
   assert.equal(ymd(nextColoring(new Date(2026, 11, 31))), '2027-02-28');
+});
+
+const colored = (y, m, d) => new Date(y, m, d, 23, 59).getTime();
+const noon = (k) => new Date(`${k}T12:00:00`).getTime();
+
+test('keratin plan: starts 4 weeks after the next coloring, and only when a coloring date is saved', () => {
+  const s = applyPlanV10({ settings: { hairColoredAt: colored(2026, 11, 13) }, meta: {} });
+  assert.deepEqual(s.settings.keratin, { date: '2027-03-13' });
+  assert.equal(applyPlanV10({ settings: {}, meta: {} }).settings.keratin, undefined);
+  assert.deepEqual(applyPlanV10({ settings: { hairColoredAt: 1, keratin: { date: '2027-05-01' } }, meta: {} }).settings.keratin, { date: '2027-05-01' });
+});
+
+test('keratin moves with the coloring, and never closer than 4 weeks after it', () => {
+  const s = (at, date) => st({}, { hairColoredAt: at, keratin: { date } });
+  const due = (x, key) => keratinInfo(x, key).date;
+  const dec = colored(2026, 11, 13);
+  assert.equal(due(s(dec, '2027-03-13'), '2026-12-25'), '2027-03-13');
+  assert.equal(due(s(dec, '2027-03-13'), '2027-02-18'), '2027-03-18'); // coloring 5 days late, not done yet
+  assert.equal(due(s(colored(2027, 1, 20), '2027-03-13'), '2027-02-21'), '2027-03-20'); // colored a week late
+  assert.equal(due(s(colored(2027, 1, 6), '2027-03-13'), '2027-02-21'), '2027-03-13'); // colored early: plan stays
+  assert.equal(due(s(dec, '2027-03-13'), '2027-03-01'), '2027-03-13'); // that coloring was skipped
+  assert.equal(earliestKeratin(s(dec), '2026-12-25', '2027-01-05'), '2027-01-10'); // before the next coloring
+});
+
+test('after keratin: 3 dry days, then sulfate-free shampoo for 90 days, coloring 4 weeks later', () => {
+  const s = st({}, { hairColoredAt: colored(2027, 1, 13), keratin: { date: '2027-03-13', done: true } });
+  const id = (k) => hairDay(s, k, noon(k)).id;
+  assert.deepEqual(['2027-03-12', '2027-03-13', '2027-03-14', '2027-03-16', '2027-03-17'].map(id), ['deep', 'dry', 'dry', 'dry', 'wash']);
+  const shampoo = (k) => hairDay(s, k, noon(k)).steps.find((x) => x.id === 'shampoo').detail;
+  assert.match(shampoo('2027-03-17'), /^Sulfate-free/);
+  assert.match(shampoo('2027-06-11'), /^Sulfate-free/);
+  assert.match(shampoo('2027-06-14'), /^Absolut Repair/);
+  assert.match(shampoo('2027-03-12'), /^Absolut Repair/);
+  const r = hairReminder(s, '2027-03-15', noon('2027-03-15'));
+  assert.equal(r.title, 'Hair: keep it dry');
+  assert.match(r.list, /💇 After keratin: no water on your hair until Wed 17 Mar, then sulfate-free shampoo/);
+  assert.match(hairReminder(s, '2027-06-12', noon('2027-06-12')).list, /💇 Keratin: the sulfate-free weeks are over/);
+  assert.equal(coloringDue(s, '2027-03-17').date, '2027-04-13'); // already more than 4 weeks away
+  s.settings.keratin.date = '2027-03-25';
+  assert.deepEqual(coloringDue(s, '2027-03-26'), { date: '2027-04-22', left: 27, moved: true });
+});
+
+test('keratin notes: 2 weeks before, then from 3 days before', () => {
+  const s = st({}, { hairColoredAt: colored(2027, 1, 13), keratin: { date: '2027-03-13' } });
+  const has = (k) => hairReminder(s, k, noon(k)).list.match(/💇 (.*)/)?.[1] || '';
+  assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking/);
+  assert.equal(has('2027-03-05'), '');
+  assert.match(has('2027-03-10'), /^Keratin planned for Sat 13 Mar/);
+  assert.match(has('2027-03-13'), /^Keratin is planned for today/);
+  assert.match(has('2027-03-20'), /^Keratin was planned/);
+  assert.equal(has('2027-03-28'), '');
 });
