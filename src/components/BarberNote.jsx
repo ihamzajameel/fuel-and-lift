@@ -1,18 +1,19 @@
 import { Copy, Share2 } from 'lucide-react';
 import { useApp } from '../lib/app-context';
-import { barberNote } from '../lib/hair';
+import { barberNote, salonMessage } from '../lib/hair';
 import HairHow from './HairHow';
 import { Button, Sheet } from './ui';
 
-/** The keratin instructions to show or send to the barber. */
-export default function BarberNote({ state, today, open, onClose }) {
+/** Keratin texts to show, copy or send. `kind`: 'ask' (before booking), 'day' (on the day), or null when closed. */
+export default function BarberNote({ state, today, kind, onClose }) {
   const { toast } = useApp();
-  if (!open) return null;
-  const n = barberNote(state, today);
+  if (!kind) return null;
+  const ask = kind === 'ask';
+  const n = ask ? salonMessage(state, today) : barberNote(state, today);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(n.text);
-      toast('Barber note copied');
+      toast(ask ? 'Message copied' : 'Note copied');
     } catch {
       toast('Couldn’t copy. Take a screenshot instead.');
     }
@@ -28,7 +29,7 @@ export default function BarberNote({ state, today, open, onClose }) {
     <Sheet
       open
       onClose={onClose}
-      title="Note for your barber"
+      title={ask ? 'Message for the salon' : 'Note for keratin day'}
       footer={
         <div className="flex gap-2">
           <Button className="flex-1" icon={Copy} onClick={copy}>
@@ -43,11 +44,20 @@ export default function BarberNote({ state, today, open, onClose }) {
       }
     >
       <div className="space-y-3 text-base leading-snug">
-        <p className="font-semibold">{n.product}</p>
-        <p>{n.avoid}</p>
-        <p>{n.hair}</p>
-        <HairHow items={n.steps} large />
-        <p>{n.end}</p>
+        {ask ? (
+          <>
+            <p>{n.intro}</p>
+            <HairHow items={n.questions} large />
+          </>
+        ) : (
+          <>
+            <p className="font-semibold">{n.product}</p>
+            <p>{n.avoid}</p>
+            <p>{n.hair}</p>
+            <HairHow items={n.steps} large />
+            <p>{n.end}</p>
+          </>
+        )}
       </div>
     </Sheet>
   );

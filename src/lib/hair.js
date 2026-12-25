@@ -102,6 +102,30 @@ const S = {
   oilDry: { id: 'oil-dry', short: '½ pump oil on tips if needed', title: 'Oil on dry tips', detail: '½ pump, only if needed', optional: true },
 };
 
+// ---------- Dream Coat (settings.dreamCoat = the first day it applies) ----------
+export const DREAM_DAY = 3; // Wednesday: once a week, and one use lasts 3-4 washes
+export const DREAM_COAT = { id: 'dream', name: 'Dream Coat Supernatural Spray', brand: 'Color Wow', role: 'Smoothing spray', amount: 'Until evenly wet', when: 'Once a week, Wednesday, instead of the oil' };
+export const DREAM_HOW = [
+  'Shampoo, condition and pat dry as usual. Your hair should be damp, not dripping.',
+  'Skip the oil, Tecni.art and any other product that day.',
+  'Part your hair into fringe, top and sides. Spray each part on top and underneath until it’s evenly wet. Cover your eyes for the fringe.',
+  'Smooth it through with your fingers. Don’t rinse it out.',
+  'Blow-dry straight away until fully dry, with the round brush and a gentle pull, on low or medium heat.',
+];
+const DREAM = {
+  id: 'dream',
+  short: 'Dream Coat',
+  title: 'Dream Coat on damp hair',
+  detail: 'Spray until evenly wet · no oil or Tecni.art today',
+  how: DREAM_HOW.slice(2, 4),
+  tip: 'The dryer’s heat makes it work, so don’t air dry today.',
+};
+/** Dream Coat takes the place of the oil, and nothing goes on top of it. */
+const withDreamCoat = (steps) =>
+  steps
+    .filter((s) => s.id !== 'oil-tips')
+    .map((s) => (s.id === 'oil' ? DREAM : s.id === 'blow' ? { ...s, detail: 'Low or medium heat, gentle pull, until fully dry' } : s));
+
 export const HAIR_TYPES = {
   deep: { name: 'Deep wash', short: 'Deep', tone: 'f', steps: [S.detangle, S.damp, S.pre, S.preRinse, S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool, S.oilTips] },
   refresh: { name: 'No-wash refresh', short: 'Refresh', tone: 'lift', steps: [S.keepDry, S.mist, S.wait, S.touchUp, S.cool] },
@@ -235,8 +259,12 @@ export function hairDay(state, key, now = Date.now()) {
   const usual = hairType(key, state.settings.hairUsual);
   const keratin = keratinInfo(state, key);
   const id = keratin?.dry ? 'dry' : HAIR_TYPES[day?.hairType] ? day.hairType : usual;
-  const steps = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, sulfateFree: keratin?.sulfateFree, startHour: state.settings.dayStartHour, now });
   const ticks = day?.hair || {};
+  const base = hairSteps(key, { type: id, coloredAt: state.settings.hairColoredAt, sulfateFree: keratin?.sulfateFree, startHour: state.settings.dayStartHour, now });
+  // Only on freshly shampooed hair, and not while a keratin already does the job. Ticks keep a past day as it was done.
+  const from = state.settings.dreamCoat;
+  const dreamDay = from && key >= from && parseYmd(key).getDay() === DREAM_DAY && !ticks.oil && !keratin?.sulfateFree && base.some((s) => s.id === 'shampoo' && !s.skip);
+  const steps = ticks.dream || dreamDay ? withDreamCoat(base) : base;
   const prog = hairProgress(steps, ticks);
   const marked = hairMarkedDone(day);
   return { id, usual, type: HAIR_TYPES[id], steps, ticks, ...prog, marked, finished: prog.complete || marked };
@@ -245,16 +273,33 @@ export function hairDay(state, key, now = Date.now()) {
 // ---------- Daily reminder ----------
 const withDay = (key) => `${WEEKDAYS[parseYmd(key).getDay()]} ${fmtShortDate(key)}`;
 
-/** One line about keratin on the days it matters: 2 weeks and 3 days before, then its aftercare. */
-/** What to show the barber before a keratin with the barber's own product. `text` is the same note for copying or sending. */
+const numbered = (list) => list.map((t, i) => `${i + 1}. ${t}`).join('\n');
+
+/** What to ask a salon before booking a keratin. `text` is the same message for copying or sending. */
+export function salonMessage(state, key) {
+  const at = state.settings.hairColoredAt;
+  const next = coloringDue(state, key);
+  const k = keratinInfo(state, key);
+  const color = next && k && next.left >= 0 && next.date <= k.date ? ` I’ll color it again around ${fmtShortDate(next.date)}.` : at ? ` I last colored it on ${fmtShortDate(ymd(new Date(at)))}.` : '';
+  const intro = `Hi, I want a men’s keratin smoothing${k && !k.done ? ` around ${fmtShortDate(k.date)}` : ''}. My hair is wavy, colored dark brown, and has been breaking.${color}`;
+  const questions = [
+    'Which product do you use? Please send a photo of the full ingredient list.',
+    'Does it contain formaldehyde, formalin, methylene glycol, glyoxylic acid, or anything starting with “glyoxyloyl”?',
+    'Can you check my hair and test a small hidden section first?',
+    'What is the total price for 3–4 inches on top and short sides?',
+  ];
+  return { intro, questions, text: `${intro}\n\n${numbered(questions)}` };
+}
+
+/** What to show the barber on the day of a keratin with the barber's own product. */
 export function barberNote(state, key) {
   const at = state.settings.hairColoredAt;
   const next = coloringDue(state, key);
   const k = keratinInfo(state, key);
   // Until the coloring that comes before the keratin is done, name that one.
   const color = next && k && next.left >= 0 && next.date <= k.date ? `around ${fmtShortDate(next.date)}` : at ? `on ${fmtShortDate(ymd(new Date(at)))}` : '';
-  const product = 'Before we book, please show me the full ingredient list of the keratin you use.';
-  const avoid = 'I can’t use it if it lists formaldehyde, formalin, methylene glycol, glyoxylic acid, DMDM hydantoin, or anything starting with “glyoxyloyl”. “Formaldehyde-free” on the label is not enough.';
+  const product = 'Please use only the product whose ingredients you showed me.';
+  const avoid = 'It must not contain formaldehyde, formalin, methylene glycol, glyoxylic acid, DMDM hydantoin, or anything starting with “glyoxyloyl”. “Formaldehyde-free” on the label is not enough.';
   const hair = `My hair is colored${color ? ` (last ${color})` : ''} and breaks easily, so please be gentle.`;
   const steps = [
     'Test one small hidden section first. If it snaps or feels gummy, stop.',
@@ -264,9 +309,10 @@ export function barberNote(state, key) {
     'Keep the room well ventilated.',
   ];
   const end = 'Please tell me how long to keep my hair dry afterwards.';
-  return { product, avoid, hair, steps, end, text: [product, avoid, hair, steps.map((t, i) => `${i + 1}. ${t}`).join('\n'), end].join('\n\n') };
+  return { product, avoid, hair, steps, end, text: [product, avoid, hair, numbered(steps), end].join('\n\n') };
 }
 
+/** One line about keratin on the days it matters: 2 weeks and 3 days before, then its aftercare. */
 export function keratinNote(state, key) {
   const k = keratinInfo(state, key);
   if (!k) return '';
@@ -275,9 +321,9 @@ export function keratinNote(state, key) {
     return k.since === KERATIN_SULFATE_FREE + 1 ? 'Keratin: the sulfate-free weeks are over. You can go back to Absolut Repair shampoo' : '';
   }
   const only = 'Only if your hair has stopped breaking';
-  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Ask your barber which product they use and check its ingredients`;
+  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Have the salon check your hair and show you the product’s ingredients. The message to send is in the Hair tab`;
   if (k.left > 3 || k.left < -14) return '';
-  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note for your barber is in the Hair tab` : `Keratin was planned for ${withDay(k.date)}`;
+  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note to show there is in the Hair tab` : `Keratin was planned for ${withDay(k.date)}`;
 }
 
 /**

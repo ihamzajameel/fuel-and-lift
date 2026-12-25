@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPlanV10 } from '../src/lib/defaults.js';
-import { barberNote, coloringDue, earliestKeratin, hairDay, hairReminder, keratinInfo, nextColoring } from '../src/lib/hair.js';
+import { barberNote, coloringDue, earliestKeratin, hairDay, hairReminder, keratinInfo, nextColoring, salonMessage } from '../src/lib/hair.js';
 import * as ops from '../src/lib/ops.js';
 import { ymd } from '../src/lib/time.js';
 
@@ -133,7 +133,7 @@ test('after keratin: 3 dry days, then sulfate-free shampoo for 90 days, coloring
 test('keratin notes: 2 weeks before, then from 3 days before', () => {
   const s = st({}, { hairColoredAt: colored(2027, 1, 13), keratin: { date: '2027-03-13' } });
   const has = (k) => hairReminder(s, k, noon(k)).list.match(/💇 (.*)/)?.[1] || '';
-  assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking\. Ask your barber which product they use and check its ingredients/);
+  assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking\. Have the salon check your hair and show you the product’s ingredients/);
   assert.equal(has('2027-03-05'), '');
   assert.match(has('2027-03-10'), /^Keratin planned for Sat 13 Mar/);
   assert.match(has('2027-03-13'), /^Keratin is planned for today/);
@@ -148,8 +148,40 @@ test('barber note: names the coloring before the keratin, and copies as numbered
   s.settings.keratin.date = '2027-03-14';
   const n = barberNote(s, '2027-03-14');
   assert.match(n.hair, /\(last on 14 Feb\)/);
-  assert.match(n.text, /^Before we book, please show me the full ingredient list/);
+  assert.match(n.text, /^Please use only the product whose ingredients you showed me/);
   assert.match(n.text, /glyoxylic acid/);
   assert.match(n.text, /\n1\. Test one small hidden section[^]*\n4\. Flat iron thin sections, 180°C maximum/);
   assert.match(barberNote(st({}, {}), '2027-03-14').hair, /^My hair is colored and breaks easily/);
+});
+
+test('salon message: names the keratin date and the coloring, before and after it is done', () => {
+  const s = st({}, { hairColoredAt: colored(2026, 11, 13), keratin: { date: '2027-03-13' } });
+  const m = salonMessage(s, '2026-12-25');
+  assert.match(m.text, /^Hi, I want a men’s keratin smoothing around 13 Mar\. .* I’ll color it again around 13 Feb\.\n\n1\. Which product do you use\?[^]*\n4\. What is the total price/);
+  s.settings.hairColoredAt = colored(2027, 1, 13);
+  assert.match(salonMessage(s, '2027-02-27').intro, /I last colored it on 13 Feb\.$/);
+  assert.match(salonMessage(st({}, {}), '2027-02-27').intro, /^Hi, I want a men’s keratin smoothing\. .*breaking\.$/);
+});
+
+test('Dream Coat: Wednesdays only, in place of the oil, on shampooed hair, and not after a keratin', () => {
+  const WED = '2026-12-30';
+  const has = (s, k) => ids(hairDay(s, k, noon(k))).includes('dream');
+  assert.equal(has(st(), WED), false);
+  const s = st({}, { dreamCoat: '2026-12-28' });
+  assert.deepEqual(ids(hairDay(s, WED, noon(WED))), ['detangle', 'shampoo', 'cond', 'cool-rinse', 'pat', 'dream', 'blow', 'cool']);
+  assert.deepEqual(['2026-12-23', '2026-12-28', '2026-12-29', '2027-01-01', '2027-01-06'].map((k) => has(s, k)), [false, false, false, false, true]);
+  assert.match(hairReminder(s, WED, noon(WED)).list, /\n6\. Dream Coat on damp hair: Spray until evenly wet · no oil or Tecni\.art today\n7\. Blow-dry/);
+  // Swapped days: a deep wash still gets it (without oil on the tips), a rinse doesn't.
+  s.days[WED] = { hairType: 'deep' };
+  assert.equal(has(s, WED), true);
+  assert.ok(!ids(hairDay(s, WED, noon(WED))).includes('oil-tips'));
+  s.days[WED] = { hairType: 'rinse' };
+  assert.equal(has(s, WED), false);
+  // No shampoo within 48 h of coloring, so no Dream Coat either.
+  assert.equal(has(st({}, { dreamCoat: '2026-12-01', hairColoredAt: new Date(2026, 11, 29, 20).getTime() }), WED), false);
+  // Days already done stay as they were, whether it was added or taken out later.
+  assert.equal(has(st({ [WED]: { hair: { oil: 1 } } }, { dreamCoat: '2026-12-01' }), WED), false);
+  assert.equal(has(st({ [WED]: { hair: { dream: 1 } } }), WED), true);
+  const k = st({}, { dreamCoat: '2026-12-01', keratin: { date: '2027-03-13', done: true } });
+  assert.deepEqual(['2027-03-10', '2027-03-17', '2027-06-16'].map((d) => has(k, d)), [true, false, true]);
 });

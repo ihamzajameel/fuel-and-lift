@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, Palette, Play, Scissors, ScrollText, ShoppingBag, Sparkles, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, MessageCircle, Palette, Play, Scissors, ScrollText, ShoppingBag, Sparkles, SprayCan, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
@@ -7,7 +7,7 @@ import BarberNote from '../components/BarberNote';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
+import { DREAM_COAT, DREAM_HOW, HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -32,6 +32,8 @@ export default function Hair() {
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const due = coloringDue(state, today);
+  const todayHair = hairDay(state, today, now);
+  const products = state.settings.dreamCoat ? [...HAIR_PRODUCTS.slice(0, -1), DREAM_COAT, ...HAIR_PRODUCTS.slice(-1)] : HAIR_PRODUCTS;
 
   // Opened from the Telegram link: a reload shouldn't start the steps again.
   useEffect(() => {
@@ -200,9 +202,11 @@ export default function Hair() {
 
         <div ref={guide} className="scroll-mt-[calc(env(safe-area-inset-top)+68px)]">
           <Fold title="Blow-dry it straight" icon={Wind} iconClass="text-lift" open={guideOpen} onToggle={setGuideOpen}>
-            <BlowDryGuide today={{ deep: 'wash', wash: 'wash', rinse: 'wash', refresh: 'refresh' }[hairDay(state, today, now).id]} />
+            <BlowDryGuide today={todayHair.steps.some((s) => s.id === 'dream') ? null : { deep: 'wash', wash: 'wash', rinse: 'wash', refresh: 'refresh' }[todayHair.id]} />
           </Fold>
         </div>
+
+        <DreamCoat />
 
         <Coloring />
         <Keratin />
@@ -220,7 +224,7 @@ export default function Hair() {
 
         <Fold title="Products & amounts" icon={ShoppingBag} iconClass="text-fat">
           <ul className="divide-y divide-line/50">
-            {HAIR_PRODUCTS.map((p) => (
+            {products.map((p) => (
               <li key={p.id} className="py-2.5 first:pt-0 last:pb-0">
                 <p className="text-xs text-muted">
                   {p.role}
@@ -316,6 +320,47 @@ function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
   );
 }
 
+/** Dream Coat: when and how to use it, and a switch that puts it into the Wednesday steps once it's bought. */
+function DreamCoat() {
+  const { state, mutate, today } = useStore();
+  const { toast } = useApp();
+  const from = state.settings.dreamCoat;
+  const paused = from && keratinInfo(state, today)?.sulfateFree;
+  const save = (v) =>
+    mutate((d) => {
+      if (v) d.settings.dreamCoat = v;
+      else delete d.settings.dreamCoat;
+    });
+  const set = (v, text) => {
+    save(v);
+    toast(text, { label: 'Undo', run: () => save(from) });
+  };
+  return (
+    <Fold title="Dream Coat" icon={SprayCan} iconClass="text-water">
+      <p className="text-[15px] font-semibold">Once a week, on Wednesday</p>
+      <p className="mt-1 text-sm leading-snug text-muted">Use it on freshly washed, damp hair, in place of the oil. It keeps hair smoother for about 3–4 washes, so you don’t need it every time.</p>
+      <p className="mt-3 mb-1.5 text-sm font-medium">How to use it</p>
+      <HairHow items={DREAM_HOW} />
+      <p className="mt-3 text-sm leading-snug text-muted">The dryer’s heat makes it work, so don’t air dry that day. It isn’t keratin, and it washes out.</p>
+      {paused && <p className="mt-3 text-sm leading-snug text-warn">Paused while your keratin lasts. Ask the salon before you use it.</p>}
+      {from && !paused && (
+        <p className="mt-3 flex items-center gap-2 text-sm font-medium">
+          <Check size={16} strokeWidth={3} className="text-accent" aria-hidden /> In your Wednesday steps
+        </p>
+      )}
+      {from ? (
+        <Button size="sm" className="mt-3" onClick={() => set(null, 'Dream Coat taken out. Wednesday uses oil again.')}>
+          Take it out
+        </Button>
+      ) : (
+        <Button className="mt-3 w-full" icon={SprayCan} onClick={() => set(today, 'Dream Coat added to your Wednesdays')}>
+          I have it, add it to Wednesdays
+        </Button>
+      )}
+    </Fold>
+  );
+}
+
 /** Coloring day: skips the pre-shampoo, holds shampoo for 48 h and shows when the next one is due. */
 function Coloring() {
   const { state, mutate, today } = useStore();
@@ -400,8 +445,8 @@ function Keratin() {
     set({ date: v < ok ? ok : v }, v < ok ? `Moved to ${withDay(ok)}, 4 weeks after coloring` : `Keratin planned for ${withDay(v)}`);
   };
   const over = k?.done && !k.sulfateFree;
-  const [note, setNote] = useState(false);
-  const closeNote = useCallback(() => setNote(false), []);
+  const [note, setNote] = useState(null); // 'ask' or 'day'
+  const closeNote = useCallback(() => setNote(null), []);
   return (
     <Card title="Keratin" icon={Sparkles} iconClass="text-carbs">
       {!k || over ? (
@@ -430,12 +475,15 @@ function Keratin() {
           <p className="mt-3 mb-1.5 text-sm font-medium">Go ahead only if:</p>
           <HairHow items={KERATIN_CHECKS} />
           <p className="mt-3 text-sm leading-snug text-muted">
-            <span className="font-medium text-fg">Before you book:</span> ask your barber which product they use, and check its ingredients against number 2.
+            <span className="font-medium text-fg">Before you book:</span> send the salon this message, and check the ingredients they send back against number 2.
           </p>
-          <Button className="mt-2.5 w-full" icon={Scissors} onClick={() => setNote(true)}>
-            Note for your barber
+          <Button className="mt-2.5 w-full" icon={MessageCircle} onClick={() => setNote('ask')}>
+            Message for the salon
           </Button>
-          <BarberNote state={state} today={today} open={note} onClose={closeNote} />
+          <Button className="mt-2 w-full" icon={Scissors} onClick={() => setNote('day')}>
+            Note for keratin day
+          </Button>
+          <BarberNote state={state} today={today} kind={note} onClose={closeNote} />
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
