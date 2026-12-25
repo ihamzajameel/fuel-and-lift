@@ -109,7 +109,7 @@ export function buildSnapshot(state, today) {
   const hairRem = state.reminders.find((r) => r.dynamic === 'hair');
   const hairDone = hairRem ? occurrencesForDay(hairRem, today, state.settings.dayStartHour).filter((o) => isOccurrenceDone(hairRem, o, state)).map((o) => o.okey) : [];
   return {
-    v: 4, // app build understands: stock packSize/since, missed, program.applySplit, sleep bed/wake
+    v: 5, // app build understands: stock packSize/since, missed, program.applySplit, sleep bed/wake, hairColored (v5)
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     dayStartHour: state.settings.dayStartHour,
     measureUnit: state.settings.measureUnit || 'in',
@@ -245,6 +245,10 @@ function applyOne(d, e, byId) {
     case 'removeSession':
       // Owner correction: drop a workout recorded by mistake (e.g. started twice).
       d.sessions = d.sessions.filter((s) => s.id !== x.id);
+      break;
+    case 'hairColored':
+      // Owner correction: when the hair was last colored (as "Another day" in the Hair tab). A later date wins.
+      if (Number(x.coloredAt) > (d.settings.hairColoredAt || 0)) d.settings.hairColoredAt = Number(x.coloredAt);
       break;
     case 'sleep': {
       const prev = d.days[day]?.sleep || {};
