@@ -1,6 +1,7 @@
 import { addDays, dayKey, fromMin, parseYmd, toMin } from './time';
 import { dayTotals, fmtL, waterPaceTarget } from './nutrition';
 import { hairDay, hairReminder } from './hair';
+import { skinPart, skinPartOf, skinReminder } from './skin';
 
 /** All clock times a reminder fires at, in logical-day order. */
 export function slotTimes(rem, startHour = 4) {
@@ -71,6 +72,7 @@ export function nextOccurrence(reminders, nowMs, startHour = 4) {
  */
 export function reminderContent(rem, state, nowMs = Date.now(), key = dayKey(new Date(nowMs), state.settings.dayStartHour)) {
   if (rem.dynamic === 'hair') return hairReminder(state, key, nowMs);
+  if (rem.dynamic === 'skin') return skinReminder(state, key, skinPartOf(rem));
   if (rem.dynamic === 'water') {
     const start = state.settings.dayStartHour;
     const drank = dayTotals(state.days[dayKey(new Date(nowMs), start)]).water;
@@ -133,6 +135,7 @@ export function isOccurrenceDone(rem, occ, state) {
   if (a.choosePresetIds?.length && !a.supplementIds?.length && a.choosePresetIds.some((id) => presetLogged(day, id, state.presets, rem.id))) return true;
   if (a.choosePresetIds?.length && !a.supplementIds?.length && mealFood(day, rem.id)) return true;
   if (rem.dynamic === 'hair' && hairDay(state, occ.dayKey).complete) return true;
+  if (rem.dynamic === 'skin' && skinPart(state, occ.dayKey, skinPartOf(rem)).complete) return true;
   if (a.sleepUsual && day.sleep?.hours) return true;
   if (a.stepsPrompt && day.steps != null) return true;
   return false;

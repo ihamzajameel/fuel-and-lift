@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Globe, Lightbulb, MapPin, MessageCircle, Palette, Phone, Play, Scissors, ScrollText, ShoppingBag, ShoppingCart, Sparkles, SprayCan, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, Droplets, Globe, MapPin, MessageCircle, Palette, Phone, Play, Scissors, ScrollText, ShoppingBag, ShoppingCart, Sparkles, SprayCan, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
 import BarberNote from '../components/BarberNote';
+import { CareSwitch, Fold, Step } from '../components/care';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { DREAM_COAT, DREAM_HOW, HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, SALON, coloringDue, dreamCoatNote, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
+import { DREAM_COAT, DREAM_HOW, HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, SALON, coloringDue, dreamCoatNote, earliestKeratin, hairDay, keratinInfo, keratinNote } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
-const fmtTimer = (sec) => (sec > 60 ? `${sec / 60} min` : `${sec} s`);
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function Hair() {
@@ -80,6 +80,7 @@ export default function Hair() {
     <>
       <ScreenHeader title="Hair" subtitle="Care & styling routine" />
       <div className="space-y-4 px-4 py-4">
+        <CareSwitch value="hair" />
         <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="This week">
           {week.map((k) => {
             const { type: t, finished } = hairDay(state, k, now);
@@ -250,80 +251,6 @@ export default function Hair() {
       </div>
       {guided && <HairGuided onClose={closeGuided} />}
     </>
-  );
-}
-
-/** A card that opens on tap: reference you look up now and then. */
-function Fold({ title, icon: Icon, iconClass, open: openProp, onToggle, children }) {
-  const [own, setOwn] = useState(false);
-  const open = openProp ?? own;
-  return (
-    <section className="rounded-2xl border border-line/70 bg-surface">
-      <h2>
-        <button type="button" aria-expanded={open} onClick={() => (onToggle || setOwn)(!open)} className="flex min-h-13 w-full items-center gap-2 px-4 text-[13px] font-semibold tracking-wider text-muted uppercase">
-          <Icon size={16} className={iconClass} aria-hidden />
-          <span className="flex-1 text-left">{title}</span>
-          <ChevronDown size={18} className={cx('transition-transform', open && 'rotate-180')} aria-hidden />
-        </button>
-      </h2>
-      {open && <div className="px-4 pb-4">{children}</div>}
-    </section>
-  );
-}
-
-function Step({ step: s, n, done, canTick, timers, onTick, onTimer, onGuide }) {
-  const [howOpen, setHowOpen] = useState(false);
-  const why = skipReason(s);
-  const mark = done ? <Check size={16} strokeWidth={3} aria-hidden /> : <span className="tnum text-xs font-semibold">{n}</span>;
-  const markCls = cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2', done ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted');
-  const body = (
-    <>
-      <span className={markCls}>{mark}</span>
-      <span className="min-w-0 flex-1 text-left">
-        <span className={cx('block leading-snug font-medium', (done || s.skip) && 'text-muted line-through')}>
-          {s.title}
-          {s.optional && <span className="ml-1.5 text-xs font-normal text-muted">optional</span>}
-        </span>
-        {why ? <span className="mt-0.5 block text-sm leading-snug text-warn">{why}</span> : s.detail && <span className="mt-0.5 block text-sm leading-snug text-muted">{s.detail}</span>}
-      </span>
-    </>
-  );
-  return (
-    <li className="py-1">
-      {canTick && !s.skip ? (
-        <button type="button" aria-pressed={done} onClick={onTick} className="flex w-full items-start gap-3 rounded-lg py-2">
-          {body}
-        </button>
-      ) : (
-        <div className="flex items-start gap-3 py-2">{body}</div>
-      )}
-      {!done && !s.skip && ((timers && s.timer) || s.guide || s.how) && (
-        <div className="flex flex-wrap gap-2 pb-2 pl-10">
-          {timers &&
-            s.timer?.map((sec) => (
-              <Button key={sec} size="sm" icon={Timer} onClick={() => onTimer(sec)}>
-                {fmtTimer(sec)}
-              </Button>
-            ))}
-          {s.guide && (
-            <Button size="sm" icon={Wind} onClick={onGuide}>
-              See how
-            </Button>
-          )}
-          {s.how && (
-            <Button size="sm" icon={Lightbulb} aria-expanded={howOpen} onClick={() => setHowOpen((v) => !v)}>
-              {howOpen ? 'Hide' : 'See how'}
-            </Button>
-          )}
-          {s.how && howOpen && (
-            <div className="w-full">
-              <HairHow items={s.how} />
-              {s.tip && <p className="mt-2 text-sm leading-snug text-muted">{s.tip}</p>}
-            </div>
-          )}
-        </div>
-      )}
-    </li>
   );
 }
 

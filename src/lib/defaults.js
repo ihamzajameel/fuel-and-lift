@@ -5,7 +5,7 @@
 import { KERATIN_GAP, nextColoring } from './hair.js';
 import { addDays, parseYmd, ymd } from './time.js';
 
-export const PLAN_VERSION = 11;
+export const PLAN_VERSION = 12;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -111,7 +111,8 @@ const LUNCH_BODY = 'Rice bowl + chicken, 2 roti + chana daal, or 2 roti + chicke
 
 export const DEFAULT_REMINDERS = [
   R('morning', 'Morning shake', '10:45', '500 ml milk + 1 banana + 5 tbsp oats + ½ tbsp peanut butter + 1 tbsp each chia, alsi, sunflower & pumpkin seeds + 1 scoop ON Whey.', 'coffee', { presetIds: ['shake'] }, { days: MON_SAT }),
-  R('hair', 'Hair routine', '11:00', "Open the Hair tab in Fuel & Lift for today's steps.", 'scissors', { openTab: 'hair' }, { dynamic: 'hair' }),
+  R('hair', 'Hair routine', '11:00', "Open Care → Hair in Fuel & Lift for today's steps.", 'scissors', { openTab: 'hair' }, { dynamic: 'hair' }),
+  R('skin-am', 'Skin: morning', '11:30', 'Wash face, CeraVe lotion, sunscreen on face and forearms, Hermès lotion on the body.', 'sparkles', { openTab: 'skin' }, { dynamic: 'skin' }),
   R('water-1230', '500 ml water', '12:30', 'First water of the day. Finish the bottle.', 'droplet', { waterMl: 500 }, { days: MON_SAT }),
   R('coffee', 'Black coffee', '13:00', 'Your daily black coffee. At 1 PM it has worn off well before your 2 AM bedtime.', 'cup', { presetIds: ['coffee'] }),
   R('lunch', 'Lunch + 500 ml water', '16:00', LUNCH_BODY, 'salad', { waterMl: 500, choosePresetIds: ['lunch', 'lunch-roti-chana', 'lunch-roti-chicken'] }),
@@ -125,6 +126,7 @@ export const DEFAULT_REMINDERS = [
     supplementIds: ['creatine'],
     choosePresetIds: ['dinner-roti-chicken', 'dinner-rice-chicken', 'dinner-roti-mutton', 'dinner-roti-daal'],
   }),
+  R('skin-pm', 'Skin: night', '01:00', 'Wash face, dry fully, retinol on retinol nights, CeraVe lotion.', 'sparkles', { openTab: 'skin' }, { dynamic: 'skin' }),
   R('sleep-log', 'Good morning: log your sleep', '10:15', 'Slept your usual 2:00 AM to 10:10 AM? Tap to log it, or reply with different times, e.g. "sleep 3 to 10:10".', 'moon', { sleepUsual: true }),
   R('steps', 'Steps today?', '01:15', "Check your phone's step counter and log today's steps. Goal: 8,000.", 'footprints', { stepsPrompt: true }),
   R('checkin', 'Weekly check-in', '11:00', CHECKIN_BODY, 'ruler', {}, { days: [0] }),
@@ -303,6 +305,22 @@ export const cloneProgram = (size) => {
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
 
+// ---------- Plan v12: morning and night skin routine reminders ----------
+export function applyPlanV12(d, todayKey) {
+  for (const [id, after, since] of [
+    ['skin-am', 'hair', addDays(todayKey, 1)], // this morning is over: start tomorrow
+    ['skin-pm', 'dinner', todayKey], // 1 AM, after the gym and dinner
+  ]) {
+    if (d.reminders.some((r) => r.id === id)) continue;
+    const at = d.reminders.findIndex((r) => r.id === after);
+    d.reminders.splice(at >= 0 ? at + 1 : d.reminders.length, 0, { ...JSON.parse(JSON.stringify(DEFAULT_REMINDERS.find((r) => r.id === id))), since });
+  }
+  const hair = d.reminders.find((r) => r.id === 'hair');
+  if (hair?.body?.startsWith('Open the Hair tab')) hair.body = DEFAULT_REMINDERS.find((r) => r.id === 'hair').body;
+  d.meta = { ...d.meta, plan: 12 };
+  return d;
+}
+
 // ---------- Plan v11: a reminder to order Dream Coat on the 1st of next month ----------
 export function applyPlanV11(d, todayKey) {
   if (!d.settings.dreamCoat && !d.settings.dreamCoatBuy) {
@@ -314,7 +332,7 @@ export function applyPlanV11(d, todayKey) {
 }
 
 // ---------- Plan v10: keratin, 4 weeks after the next coloring ----------
-/** Only a first suggestion: it can be moved or removed in the Hair tab. */
+/** Only a first suggestion: it can be moved or removed on the Hair page. */
 export function applyPlanV10(d) {
   const at = d.settings.hairColoredAt;
   if (at && !d.settings.keratin) d.settings.keratin = { date: addDays(ymd(nextColoring(at)), KERATIN_GAP) };

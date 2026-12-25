@@ -226,8 +226,8 @@ function ReminderSheet({ value, onClose }) {
       }
     >
       <div className="space-y-4">
-        {r.dynamic === 'hair' ? (
-          <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">The message changes with the day: it lists that day's steps from the Hair tab.</p>
+        {r.dynamic === 'hair' || r.dynamic === 'skin' ? (
+          <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">The message changes with the day: it lists that day's steps from Care → {r.dynamic === 'hair' ? 'Hair' : 'Skin'}.</p>
         ) : (
           <>
             <Field label="Title">

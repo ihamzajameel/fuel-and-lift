@@ -1,4 +1,4 @@
-import { applyPlanV10, applyPlanV11, applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, applyPlanV9, ensureWeeklySplit, makeDefaultState, PLAN_VERSION } from './defaults.js';
+import { applyPlanV10, applyPlanV11, applyPlanV12, applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, applyPlanV9, ensureWeeklySplit, makeDefaultState, PLAN_VERSION } from './defaults.js';
 import { SYNC_BASE_KEY, summarize } from './merge.js';
 import { dayKey } from './time.js';
 
@@ -28,6 +28,7 @@ const STEPS = [
   [9, (d) => applyPlanV9(d, todayOf(d))],
   [10, applyPlanV10],
   [11, (d) => applyPlanV11(d, todayOf(d))],
+  [12, (d) => applyPlanV12(d, todayOf(d))],
 ];
 
 /** What happened while loading, for one message when the app opens: { restoredAt } or { stuckAt }. */

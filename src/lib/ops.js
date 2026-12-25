@@ -67,6 +67,33 @@ export function setHairTicks(d, key, ticks) {
   ensureDay(d, key).hair = { ...ticks };
 }
 
+/** Tick/untick a step of the morning ('am') or night ('pm') skin routine. */
+export function toggleSkinStep(d, key, part, stepId) {
+  const day = ensureDay(d, key);
+  const ticks = { ...day.skin?.[part] };
+  if (ticks[stepId]) delete ticks[stepId];
+  else ticks[stepId] = Date.now();
+  day.skin = { ...day.skin, [part]: ticks };
+}
+
+/** Replace the ticks of one part: { stepId: time }. */
+export function setSkinTicks(d, key, part, ticks) {
+  const day = ensureDay(d, key);
+  day.skin = { ...day.skin, [part]: { ...ticks } };
+}
+
+/** Take back a "Done" given from a skin reminder. */
+export function clearSkinDone(d, key, part) {
+  const day = ensureDay(d, key);
+  for (const k of Object.keys(day.done)) if (k.startsWith(`skin-${part}@`)) delete day.done[k];
+}
+
+/** Use retinol on these weekdays from that day on. Earlier days keep what they had. */
+export function setRetinolDays(d, key, days) {
+  const before = (d.settings.retinol || []).filter((x) => x.from < key);
+  d.settings.retinol = [...before, { from: key, days: [...days].sort((a, b) => a - b) }];
+}
+
 /** Do another routine that day (null = back to the usual one). */
 export function setHairType(d, key, type) {
   const day = ensureDay(d, key);

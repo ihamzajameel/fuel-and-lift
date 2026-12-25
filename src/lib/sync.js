@@ -6,8 +6,8 @@ import * as ops from './ops';
 import { dayTotals } from './nutrition';
 import { nextDayIndex, plannedSession } from './workout';
 import { cloneProgram } from './defaults';
-import { hairAppKey, hairBotKey, hairReminder } from './hair';
-import { isOccurrenceDone, occurrenceAt, occurrencesForDay } from './reminders';
+import { hairAppKey, hairBotKey } from './hair';
+import { isOccurrenceDone, occurrenceAt, occurrencesForDay, reminderContent } from './reminders';
 import { addDays, parseYmd } from './time';
 import { SYNC_BASE_KEY, mergeState, sameContent, stampChanges, summarize } from './merge';
 
@@ -84,18 +84,23 @@ export async function disablePush(url) {
   await sub.unsubscribe().catch(() => {});
 }
 
+/** Reminders whose text is that day's steps, ticked on their own page. */
+const isRoutine = (r) => r.dynamic === 'hair' || r.dynamic === 'skin';
+
 /**
- * The hair reminder as the bot sees it: one per weekday, each with that day's steps written out.
- * Written for the coming 7 days, so coloring (no shampoo for 48 h) is taken into account.
+ * A hair or skin reminder as the bot sees it: one per weekday, each with that day's steps written out.
+ * Written for the coming 7 days, so coloring (no shampoo for 48 h) and retinol nights are taken into account.
  */
-function hairForBot(rem, state, today) {
+function routineForBot(rem, state, today) {
   const startHour = state.settings.dayStartHour;
+  const link = `${location.origin}${location.pathname}?go=`;
+  const foot = rem.dynamic === 'hair' ? `Step by step with timers: ${link}hair-start` : `Tick the steps: ${link}skin`;
   return Array.from({ length: 7 }, (_, i) => addDays(today, i))
     .filter((k) => occurrencesForDay(rem, k, startHour, true).length)
     .map((k) => {
-      const c = hairReminder(state, k, occurrenceAt(k, rem.time, startHour));
+      const c = reminderContent(rem, state, occurrenceAt(k, rem.time, startHour), k);
       const dow = parseYmd(k).getDay();
-      return { ...rem, id: `${rem.id}-${dow}`, title: c.title, body: `${c.list}\n\nStep by step with timers: ${location.origin}${location.pathname}?go=hair-start`, days: [dow] };
+      return { ...rem, id: `${rem.id}-${dow}`, title: c.title, body: `${c.list}\n\n${foot}`, days: [dow] };
     });
 }
 
@@ -105,9 +110,11 @@ export function buildSnapshot(state, today) {
   const next = state.program.days[nextDayIndex(state.program, state.sessions, today)];
   const doneToday = [...state.sessions].reverse().find((s) => s.date === today && !s.rest);
   const tg = state.meta.tg || {};
-  // Every step ticked in the Hair tab counts as done, so Telegram stays quiet.
-  const hairRem = state.reminders.find((r) => r.dynamic === 'hair');
-  const hairDone = hairRem ? occurrencesForDay(hairRem, today, state.settings.dayStartHour).filter((o) => isOccurrenceDone(hairRem, o, state)).map((o) => o.okey) : [];
+  // Every step ticked on the Hair or Skin page counts as done, so Telegram stays quiet.
+  const routineDone = state.reminders
+    .filter(isRoutine)
+    .flatMap((r) => occurrencesForDay(r, today, state.settings.dayStartHour).filter((o) => isOccurrenceDone(r, o, state)))
+    .map((o) => o.okey);
   return {
     v: 5, // app build understands: stock packSize/since, missed, program.applySplit, sleep bed/wake, hairColored (v5)
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -120,7 +127,7 @@ export function buildSnapshot(state, today) {
     pushReminders: !!state.meta.push?.enabled,
     lastEventId: tg.lastEventId || 0,
     targets: state.targets,
-    reminders: state.reminders.flatMap((r) => (r.dynamic === 'hair' ? hairForBot(r, state, today) : [r])).map(({ id, title, body, kind, time, start, end, every, enabled, days, icon, dynamic, actions }) => ({
+    reminders: state.reminders.flatMap((r) => (isRoutine(r) ? routineForBot(r, state, today) : [r])).map(({ id, title, body, kind, time, start, end, every, enabled, days, icon, dynamic, actions }) => ({
       id,
       title,
       body,
@@ -149,7 +156,7 @@ export function buildSnapshot(state, today) {
       // Dishes logged as a lunch/dinner are covered by that reminder's done mark, so they don't tick other meals.
       presetIds: [...new Set((day.foods || []).filter((f) => !f.meal).map((f) => f.presetId).filter(Boolean))],
       supps: day.supps || {},
-      done: [...new Set([...Object.keys(day.done || {}), ...hairDone])].map(hairBotKey),
+      done: [...new Set([...Object.keys(day.done || {}), ...routineDone])].map(hairBotKey),
       missed: Object.keys(day.missed || {}).map(hairBotKey),
       trained: !!doneToday,
       steps: day.steps ?? null,
@@ -247,7 +254,7 @@ function applyOne(d, e, byId) {
       d.sessions = d.sessions.filter((s) => s.id !== x.id);
       break;
     case 'hairColored':
-      // Owner correction: when the hair was last colored (as "Another day" in the Hair tab). A later date wins.
+      // Owner correction: when the hair was last colored (as "Another day" on the Hair page). A later date wins.
       if (Number(x.coloredAt) > (d.settings.hairColoredAt || 0)) d.settings.hairColoredAt = Number(x.coloredAt);
       break;
     case 'sleep': {

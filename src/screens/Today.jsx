@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, PenLine, Scissors, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { Bell, BellRing, Check, ChevronRight, Droplet, Dumbbell, Flame, Pill, Plus, Undo2, Utensils, CalendarClock, Footprints, Lightbulb, ListChecks, Minus, MoonStar, PenLine, TriangleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Dot, NumInput, ProgressBar, Ring, ScreenHeader, TONES, cx, fmtNum } from '../components/ui';
@@ -328,8 +328,9 @@ function PlanCard() {
           const isOpen = expanded === i.okey && !i.interval;
           const actions = describeActions(i.rem, state.presets, state.supplements);
           const choices = reminderChoices(i.rem, state.presets);
-          const hair = i.rem.dynamic === 'hair';
-          const text = hair ? reminderContent(i.rem, state, now, today) : i.rem;
+          const steps = i.rem.dynamic === 'hair' || i.rem.dynamic === 'skin';
+          const ticked = steps && i.done && !i.missed && !state.days[today]?.done?.[i.okey]; // finished step by step: untick it there
+          const text = steps ? reminderContent(i.rem, state, now, today) : i.rem;
           // Once a lunch/dinner is logged, show what you had instead of the list of options.
           const eaten = choices.length ? mealEaten(state.days[today], i.rem, state.presets) : null;
           return (
@@ -401,13 +402,13 @@ function PlanCard() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {(actions.length > 0 || i.rem.actions?.openTab) && (
                           <Button
-                            variant={hair ? 'primary' : i.rem.actions?.openTab ? 'lift' : choices.length ? undefined : 'primary'}
+                            variant={steps ? 'primary' : i.rem.actions?.openTab ? 'lift' : choices.length ? undefined : 'primary'}
                             size="sm"
-                            icon={hair ? Scissors : i.rem.actions?.openTab ? Dumbbell : Check}
+                            icon={steps ? Icon : i.rem.actions?.openTab ? Dumbbell : Check}
                             onClick={() => act(i)}
                             className="!h-auto min-h-9 max-w-full !justify-start py-1.5 text-left leading-snug !whitespace-normal"
                           >
-                            {hair ? 'Open steps' : i.rem.actions?.openTab ? 'Open workout' : `${choices.length ? 'Only' : 'Log'} ${actions.join(' + ')}`}
+                            {steps ? 'Open steps' : i.rem.actions?.openTab ? 'Open workout' : `${choices.length ? 'Only' : 'Log'} ${actions.join(' + ')}`}
                           </Button>
                         )}
                         <Button size="sm" onClick={() => mutate((d) => ops.markDone(d, today, i.okey))}>
@@ -423,9 +424,9 @@ function PlanCard() {
                         size="sm"
                         variant="ghost"
                         className="mt-2 -ml-2"
-                        onClick={() => mutate((d) => (i.missed ? ops.markMissed(d, today, i.okey, false) : ops.markDone(d, today, i.okey, false)))}
+                        onClick={() => (ticked ? act(i) : mutate((d) => (i.missed ? ops.markMissed(d, today, i.okey, false) : ops.markDone(d, today, i.okey, false))))}
                       >
-                        {i.missed ? 'Undo missed' : 'Undo done'}
+                        {ticked ? 'Open steps' : i.missed ? 'Undo missed' : 'Undo done'}
                       </Button>
                     )}
                   </div>

@@ -121,7 +121,7 @@ const DREAM = {
   tip: 'The dryer’s heat makes it work, so don’t air dry today.',
 };
 /** The day to order it (settings.dreamCoatBuy), unless it's already here. */
-export const dreamCoatNote = (state, key) => (state.settings.dreamCoatBuy === key && !state.settings.dreamCoat ? 'Time to order Dream Coat. When it arrives, tap “I have it” in the Hair tab' : '');
+export const dreamCoatNote = (state, key) => (state.settings.dreamCoatBuy === key && !state.settings.dreamCoat ? 'Time to order Dream Coat. When it arrives, tap “I have it” under Care → Hair' : '');
 /** Dream Coat takes the place of the oil, and nothing goes on top of it. */
 const withDreamCoat = (steps) =>
   steps
@@ -333,10 +333,10 @@ export function keratinNote(state, key) {
     return k.since === KERATIN_SULFATE_FREE + 1 ? 'Keratin: the sulfate-free weeks are over. You can go back to Absolut Repair shampoo' : '';
   }
   const only = 'Only if your hair has stopped breaking';
-  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Have the salon check your hair and show you the product’s ingredients. The message to send is in the Hair tab`;
+  if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Have the salon check your hair and show you the product’s ingredients. The message to send is under Care → Hair`;
   if (k.left > 3 || k.left < -14) return '';
   if (k.left === 1) return `Keratin is planned for tomorrow, ${withDay(k.date)}. ${only}. Order your sulfate-free shampoo today: the first wash is ${withDay(addDays(k.date, KERATIN_DRY + 1))}`;
-  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note to show there is in the Hair tab` : `Keratin was planned for ${withDay(k.date)}`;
+  return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note to show there is under Care → Hair` : `Keratin was planned for ${withDay(k.date)}`;
 }
 
 /**
@@ -362,8 +362,8 @@ export function hairReminder(state, key, now) {
 
 // One reminder in the app, but one per weekday on the bot (its text is fixed there). Each needs its own
 // id so a snoozed one comes back with the right day's steps: "hair@day@time" <-> "hair-2@day@time".
-export const hairBotKey = (okey) => String(okey).replace(/^hair@(\d{4}-\d\d-\d\d)/, (_, k) => `hair-${parseYmd(k).getDay()}@${k}`);
-export const hairAppKey = (okey) => String(okey).replace(/^hair-\d@/, 'hair@');
+export const hairBotKey = (okey) => String(okey).replace(/^(hair|skin-[ap]m)@(\d{4}-\d\d-\d\d)/, (_, id, k) => `${id}-${parseYmd(k).getDay()}@${k}`);
+export const hairAppKey = (okey) => String(okey).replace(/^(hair|skin-[ap]m)-\d@/, '$1@');
 
 /** Marked done from the reminder (Telegram, banner or Today), without ticking each step. */
 export const hairMarkedDone = (day) => Object.keys(day?.done || {}).some((k) => k.startsWith('hair@'));

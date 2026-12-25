@@ -6,6 +6,7 @@ import Today from './screens/Today';
 import Food from './screens/Food';
 import Train from './screens/Train';
 import Hair from './screens/Hair';
+import Skin from './screens/Skin';
 import Progress from './screens/Progress';
 import More from './screens/More';
 import FoodSheet from './components/FoodSheet';
@@ -34,7 +35,7 @@ const readJSON = (k, fallback) => {
 function initialTab() {
   const q = new URLSearchParams(location.search);
   const go = q.get('go');
-  if (['today', 'food', 'train', 'hair', 'progress', 'more'].includes(go)) return go;
+  if (['today', 'food', 'train', 'hair', 'skin', 'progress', 'more'].includes(go)) return go;
   if (go === 'hair-start') return 'hair'; // Telegram link: opens guided mode (see Hair)
   return sessionStorage.getItem('fuel-lift:tab') || 'today';
 }
@@ -228,8 +229,8 @@ function Shell() {
       } else if (what === 'train') {
         mutate((d) => ops.markDone(d, key, base));
         go('train');
-      } else if (what === 'hair') {
-        go('hair'); // tick the steps there; opening it isn't doing it
+      } else if (what === 'hair' || what === 'skin') {
+        go(what); // tick the steps there; opening it isn't doing it
       } else if (what === 'custom' && rem) {
         openMeal({ rem, okey: base, dayKey: key });
       } else if (what === 'today') {
@@ -256,7 +257,7 @@ function Shell() {
     [tab, go, moreView, toast, toastMsg, clearToast, timer, startRest, stopRest, banners, dismissBanner, actOnBanner, testReminder, openMeal]
   );
 
-  const Screen = { today: Today, food: Food, train: Train, hair: Hair, progress: Progress, more: More }[tab] || Today;
+  const Screen = { today: Today, food: Food, train: Train, hair: Hair, skin: Skin, progress: Progress, more: More }[tab] || Today;
 
   return (
     <AppCtx.Provider value={app}>

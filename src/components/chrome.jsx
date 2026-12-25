@@ -19,6 +19,7 @@ import {
   Salad,
   Scissors,
   Settings,
+  Sparkles,
   Timer,
   Utensils,
   X,
@@ -31,14 +32,14 @@ import { fmtDuration, fmtTime } from '../lib/time';
 import { describeActions, mealLabel, reminderChoices } from '../lib/reminders';
 import { buzz, chime, showSystemNotification } from '../lib/notify';
 
-export const REMINDER_ICONS = { coffee: Coffee, cup: Coffee, droplet: Droplet, salad: Salad, egg: Egg, zap: Zap, dumbbell: Dumbbell, utensils: Utensils, moon: Moon, pill: Pill, nut: Nut, ruler: Ruler, footprints: Footprints, scissors: Scissors, bell: BellRing };
+export const REMINDER_ICONS = { coffee: Coffee, cup: Coffee, droplet: Droplet, salad: Salad, egg: Egg, zap: Zap, dumbbell: Dumbbell, utensils: Utensils, moon: Moon, pill: Pill, nut: Nut, ruler: Ruler, footprints: Footprints, scissors: Scissors, sparkles: Sparkles, bell: BellRing };
 export const reminderIcon = (name) => REMINDER_ICONS[name] || BellRing;
 
 const TABS = [
   { id: 'today', label: 'Today', icon: House },
   { id: 'food', label: 'Food', icon: Utensils },
   { id: 'train', label: 'Train', icon: Dumbbell },
-  { id: 'hair', label: 'Hair', icon: Scissors },
+  { id: 'hair', label: 'Care', icon: Sparkles, also: 'skin' }, // Hair and Skin, switched at the top of the page
   { id: 'progress', label: 'Progress', icon: ChartLine },
   { id: 'more', label: 'More', icon: Settings },
 ];
@@ -50,7 +51,7 @@ export function TabBar() {
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/95 backdrop-blur-md pb-safe" aria-label="Main">
       <div className="mx-auto flex max-w-lg">
         {TABS.map((t) => {
-          const active = tab === t.id;
+          const active = tab === t.id || tab === t.also;
           const live = t.id === 'train' && state.activeSession;
           return (
             <button
@@ -139,9 +140,9 @@ export function ReminderBanner() {
             <button type="button" onClick={() => actOnBanner(b, 'train')} className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-lift px-3.5 text-sm font-semibold text-on-accent">
               <Dumbbell size={16} /> Open workout
             </button>
-          ) : rem.actions?.openTab === 'hair' ? (
-            <button type="button" onClick={() => actOnBanner(b, 'hair')} className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-sm font-semibold text-on-accent">
-              <Scissors size={16} /> Open steps
+          ) : ['hair', 'skin'].includes(rem.actions?.openTab) ? (
+            <button type="button" onClick={() => actOnBanner(b, rem.actions.openTab)} className="press inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-sm font-semibold text-on-accent">
+              <Icon size={16} /> Open steps
             </button>
           ) : parts.length ? (
             <button
