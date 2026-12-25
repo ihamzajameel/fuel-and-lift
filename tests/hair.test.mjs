@@ -1,7 +1,7 @@
 // Hair routine: weekday plan, swapping a day, coloring rules and the reminder text. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPlanV10 } from '../src/lib/defaults.js';
+import { applyPlanV10, applyPlanV11 } from '../src/lib/defaults.js';
 import { barberNote, coloringDue, earliestKeratin, hairDay, hairReminder, keratinInfo, nextColoring, salonMessage } from '../src/lib/hair.js';
 import * as ops from '../src/lib/ops.js';
 import { ymd } from '../src/lib/time.js';
@@ -136,6 +136,7 @@ test('keratin notes: 2 weeks before, then from 3 days before', () => {
   assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking\. Have the salon check your hair and show you the product’s ingredients/);
   assert.equal(has('2027-03-05'), '');
   assert.match(has('2027-03-10'), /^Keratin planned for Sat 13 Mar/);
+  assert.match(has('2027-03-12'), /^Keratin is planned for tomorrow, Sat 13 Mar\. .*Order your sulfate-free shampoo today: the first wash is Wed 17 Mar$/);
   assert.match(has('2027-03-13'), /^Keratin is planned for today/);
   assert.match(has('2027-03-20'), /^Keratin was planned/);
   assert.equal(has('2027-03-28'), '');
@@ -184,4 +185,15 @@ test('Dream Coat: Wednesdays only, in place of the oil, on shampooed hair, and n
   assert.equal(has(st({ [WED]: { hair: { dream: 1 } } }), WED), true);
   const k = st({}, { dreamCoat: '2026-12-01', keratin: { date: '2027-03-13', done: true } });
   assert.deepEqual(['2027-03-10', '2027-03-17', '2027-06-16'].map((d) => has(k, d)), [true, false, true]);
+});
+
+test('Dream Coat: one reminder to order it, on the 1st of next month, unless it is already here', () => {
+  const s = applyPlanV11({ days: {}, settings: { dayStartHour: 4 }, meta: {} }, '2026-12-25');
+  assert.equal(s.settings.dreamCoatBuy, '2027-01-01');
+  const list = (k) => hairReminder(s, k, noon(k)).list;
+  assert.match(list('2027-01-01'), /\n🛒 Time to order Dream Coat/);
+  assert.doesNotMatch(list('2026-12-31') + list('2027-01-02'), /🛒/);
+  s.settings.dreamCoat = '2026-12-30';
+  assert.doesNotMatch(list('2027-01-01'), /🛒/);
+  assert.equal(applyPlanV11({ settings: { dreamCoat: '2026-12-30' }, meta: {} }, '2026-12-31').settings.dreamCoatBuy, undefined);
 });

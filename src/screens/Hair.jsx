@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Droplets, Lightbulb, MessageCircle, Palette, Play, Scissors, ScrollText, ShoppingBag, Sparkles, SprayCan, Timer, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Droplets, Globe, Lightbulb, MapPin, MessageCircle, Palette, Phone, Play, Scissors, ScrollText, ShoppingBag, ShoppingCart, Sparkles, SprayCan, Timer, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
@@ -7,7 +7,7 @@ import BarberNote from '../components/BarberNote';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { DREAM_COAT, DREAM_HOW, HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
+import { DREAM_COAT, DREAM_HOW, HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, SALON, coloringDue, dreamCoatNote, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -116,6 +116,13 @@ export default function Hair() {
           <p className="flex items-center gap-2.5 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-sm font-medium">
             <Sparkles size={18} className="shrink-0 text-warn" aria-hidden />
             {keratinNote(state, today)}
+          </p>
+        )}
+
+        {dreamCoatNote(state, today) && (
+          <p className="flex items-center gap-2.5 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-sm font-medium">
+            <ShoppingCart size={18} className="shrink-0 text-warn" aria-hidden />
+            {dreamCoatNote(state, today)}
           </p>
         )}
 
@@ -325,6 +332,7 @@ function DreamCoat() {
   const { state, mutate, today } = useStore();
   const { toast } = useApp();
   const from = state.settings.dreamCoat;
+  const buy = state.settings.dreamCoatBuy;
   const paused = from && keratinInfo(state, today)?.sulfateFree;
   const save = (v) =>
     mutate((d) => {
@@ -353,9 +361,12 @@ function DreamCoat() {
           Take it out
         </Button>
       ) : (
-        <Button className="mt-3 w-full" icon={SprayCan} onClick={() => set(today, 'Dream Coat added to your Wednesdays')}>
-          I have it, add it to Wednesdays
-        </Button>
+        <>
+          {buy >= today && <p className="mt-3 text-sm font-medium">Reminder to order it: {withDay(buy)}</p>}
+          <Button className="mt-3 w-full" icon={SprayCan} onClick={() => set(today, 'Dream Coat added to your Wednesdays')}>
+            I have it, add it to Wednesdays
+          </Button>
+        </>
       )}
     </Fold>
   );
@@ -420,9 +431,23 @@ const withDay = (k) => `${WEEKDAYS[parseYmd(k).getDay()]} ${fmtShortDate(k)}`;
 const KERATIN_CHECKS = [
   'You’ve seen almost no short, broken pieces for a month.',
   'The ingredients have no formaldehyde, formalin, methylene glycol or glyoxylic acid, and nothing starting with “glyoxyloyl”.',
-  'You already have a sulfate-free shampoo.',
+  'Your sulfate-free shampoo is ordered. You need it 4 days after the keratin.',
   'A test on a small hidden section went well.',
 ];
+
+function SalonLink({ href, icon: Icon, label }) {
+  const web = href.startsWith('https:');
+  return (
+    <a
+      href={href}
+      {...(web && { target: '_blank', rel: 'noopener noreferrer' })}
+      aria-label={`${label}: ${SALON.name}`}
+      className="press flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface text-sm font-medium"
+    >
+      <Icon size={16} aria-hidden /> {label}
+    </a>
+  );
+}
 
 /** Keratin: planned at least 4 weeks after coloring; once done, 3 dry days, then sulfate-free shampoo for 90 days. */
 function Keratin() {
@@ -484,6 +509,17 @@ function Keratin() {
             Note for keratin day
           </Button>
           <BarberNote state={state} today={today} kind={note} onClose={closeNote} />
+          <div className="mt-3 rounded-xl bg-surface-2 p-3">
+            <p className="text-xs text-muted">Your salon</p>
+            <p className="text-[15px] font-semibold">{SALON.name}</p>
+            <p className="mt-0.5 text-sm leading-snug text-muted">{SALON.place}</p>
+            <p className="mt-0.5 text-sm leading-snug text-muted">{SALON.hours}</p>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              <SalonLink href={SALON.url} icon={Globe} label="Website" />
+              <SalonLink href={SALON.map} icon={MapPin} label="Map" />
+              <SalonLink href={SALON.tel} icon={Phone} label="Call" />
+            </div>
+          </div>
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

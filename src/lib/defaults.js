@@ -3,9 +3,9 @@
 // built around the real day: wake 10:30 AM, office 12–8:30 PM, gym ~10 PM, dinner at midnight, sleep 2 AM.
 
 import { KERATIN_GAP, nextColoring } from './hair.js';
-import { addDays, ymd } from './time.js';
+import { addDays, parseYmd, ymd } from './time.js';
 
-export const PLAN_VERSION = 10;
+export const PLAN_VERSION = 11;
 
 export const DEFAULT_PROFILE = {
   age: 31,
@@ -302,6 +302,16 @@ export const cloneProgram = (size) => {
   const t = PROGRAM_TEMPLATES[size];
   return { template: size, label: t.label, mode: t.mode || 'rotation', days: JSON.parse(JSON.stringify(t.days)) };
 };
+
+// ---------- Plan v11: a reminder to order Dream Coat on the 1st of next month ----------
+export function applyPlanV11(d, todayKey) {
+  if (!d.settings.dreamCoat && !d.settings.dreamCoatBuy) {
+    const t = parseYmd(todayKey);
+    d.settings.dreamCoatBuy = ymd(new Date(t.getFullYear(), t.getMonth() + 1, 1));
+  }
+  d.meta = { ...d.meta, plan: 11 };
+  return d;
+}
 
 // ---------- Plan v10: keratin, 4 weeks after the next coloring ----------
 /** Only a first suggestion: it can be moved or removed in the Hair tab. */

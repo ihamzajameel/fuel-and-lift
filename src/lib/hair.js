@@ -120,6 +120,8 @@ const DREAM = {
   how: DREAM_HOW.slice(2, 4),
   tip: 'The dryer’s heat makes it work, so don’t air dry today.',
 };
+/** The day to order it (settings.dreamCoatBuy), unless it's already here. */
+export const dreamCoatNote = (state, key) => (state.settings.dreamCoatBuy === key && !state.settings.dreamCoat ? 'Time to order Dream Coat. When it arrives, tap “I have it” in the Hair tab' : '');
 /** Dream Coat takes the place of the oil, and nothing goes on top of it. */
 const withDreamCoat = (steps) =>
   steps
@@ -273,6 +275,16 @@ export function hairDay(state, key, now = Date.now()) {
 // ---------- Daily reminder ----------
 const withDay = (key) => `${WEEKDAYS[parseYmd(key).getDay()]} ${fmtShortDate(key)}`;
 
+/** Where the keratin is planned. */
+export const SALON = {
+  name: 'Jason Makki',
+  place: 'Al Hanaa Center, Al Mankhool Road, Al Jafiliya, Dubai',
+  hours: 'Tue–Sun, 10 AM–11 PM · by appointment · closed Monday',
+  url: 'https://www.jasonmakki.com/keratin-hair-treatment-for-men-in-dubai',
+  map: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Jason Makki Salon, Al Hanaa Center, Al Mankhool Road, Dubai')}`,
+  tel: 'tel:+971505985900',
+};
+
 const numbered = (list) => list.map((t, i) => `${i + 1}. ${t}`).join('\n');
 
 /** What to ask a salon before booking a keratin. `text` is the same message for copying or sending. */
@@ -323,6 +335,7 @@ export function keratinNote(state, key) {
   const only = 'Only if your hair has stopped breaking';
   if (k.left === 14) return `Keratin in 2 weeks, ${withDay(k.date)}. ${only}. Have the salon check your hair and show you the product’s ingredients. The message to send is in the Hair tab`;
   if (k.left > 3 || k.left < -14) return '';
+  if (k.left === 1) return `Keratin is planned for tomorrow, ${withDay(k.date)}. ${only}. Order your sulfate-free shampoo today: the first wash is ${withDay(addDays(k.date, KERATIN_DRY + 1))}`;
   return k.left > 0 ? `Keratin planned for ${withDay(k.date)}. ${only}` : k.left === 0 ? `Keratin is planned for today. ${only}. The note to show there is in the Hair tab` : `Keratin was planned for ${withDay(k.date)}`;
 }
 
@@ -339,10 +352,11 @@ export function hairReminder(state, key, now) {
   const due = coloringDue(state, key);
   const color = !due || due.left > 3 || due.left < -14 ? '' : due.left > 0 ? `Coloring due around ${fmtShortDate(due.date)}` : due.left === 0 ? 'Coloring is due today' : `Coloring was due ${fmtShortDate(due.date)}`;
   const keratin = keratinNote(state, key);
+  const shop = dreamCoatNote(state, key);
   return {
     title: `Hair: ${type.name[0].toLowerCase()}${type.name.slice(1)}`,
-    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note, color, keratin].filter(Boolean).join('. '),
-    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : []), ...(color ? [`🎨 ${color}`] : []), ...(keratin ? [`💇 ${keratin}`] : [])].join('\n'),
+    body: [steps.map((s) => s.short).filter(Boolean).join(' → '), note, color, keratin, shop].filter(Boolean).join('. '),
+    list: [...steps.map((s, i) => `${i + 1}. ${s.title}${s.detail ? `: ${s.detail}` : ''}${s.optional ? ' (optional)' : ''}`), ...(note ? [`⚠️ ${note}`] : []), ...(color ? [`🎨 ${color}`] : []), ...(keratin ? [`💇 ${keratin}`] : []), ...(shop ? [`🛒 ${shop}`] : [])].join('\n'),
   };
 }
 
