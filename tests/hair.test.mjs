@@ -23,6 +23,23 @@ test('the new week starts on 24 Dec 2026; days before it keep the old routine', 
   assert.deepEqual([24, 25, 26, 27].map(id), ['refresh', 'deep', 'rinse', 'rest']);
 });
 
+test('wash days start with loosening tangles, from 26 Dec 2026 so earlier days stay finished', () => {
+  const first = (d, days) => hairDay(st(days), ymd(new Date(2026, 11, d)), at(d)).steps[0].id;
+  assert.equal(first(25), 'damp');
+  assert.equal(first(28), 'detangle');
+  assert.equal(first(30), 'detangle');
+  assert.equal(first(26), 'water-rinse');
+  assert.equal(first(29), 'keep-dry');
+  assert.equal(first(26, { '2026-12-26': { hairType: 'wash' } }), 'detangle');
+  const r = hairReminder(st(), '2026-12-28', at(28));
+  assert.match(r.list, /^1\. Loosen tangles before wetting: Dry hair · fingers, then wide-tooth comb\n2\. Damp your hair/);
+  assert.match(r.body, /^Loosen tangles → Pre-shampoo/);
+  const all = ['damp', 'pre', 'pre-rinse', 'shampoo', 'cond', 'cool-rinse', 'pat', 'oil', 'blow', 'cool'];
+  const ticks = Object.fromEntries(all.map((k) => [k, 1]));
+  assert.equal(hairDay(st({ '2026-12-25': { hair: ticks } }), '2026-12-25').finished, true);
+  assert.equal(hairDay(st({ '2026-12-28': { hair: ticks } }), '2026-12-28').finished, false);
+});
+
 test('"Every Friday" changes that weekday from then on, not earlier or other days', () => {
   const s = st({ '2027-01-01': { hairType: 'rest' } });
   const id = (k) => hairDay(s, k).id;

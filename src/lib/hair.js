@@ -5,7 +5,7 @@ export const HAIR_PRODUCTS = [
   { id: 'pre', name: 'EverPure Bond Repair Treatment', brand: "L'Oréal", role: 'Pre-shampoo', amount: '1.5–2 tsp', when: '1–2× a week' },
   { id: 'shampoo', name: 'Absolut Repair Shampoo', brand: "L'Oréal Professionnel", role: 'Shampoo', amount: '5 ml', when: '3× a week' },
   { id: 'conditioner', name: 'Absolut Repair Conditioner', brand: "L'Oréal Professionnel", role: 'Conditioner', amount: '1.5–2 tsp', when: 'Every wash or rinse' },
-  { id: 'comb', name: 'Wide-tooth comb', role: 'Detangler', when: 'In the shower, with conditioner only' },
+  { id: 'comb', name: 'Wide-tooth comb', role: 'Detangler', when: 'On dry hair before a wash, then in the shower with conditioner' },
   { id: 'oil', name: 'Absolut Repair Hair Oil', brand: "L'Oréal Professionnel", role: 'Oil / heat shield', amount: '1 pump damp · ½ pump dry tips' },
   { id: 'spray', name: 'Tecni.art All-in-1 Performer Spray', brand: "L'Oréal", role: 'Heat & refresh spray', amount: '2–4 mists' },
   { id: 'tools', name: 'Philips dryer + Beardo small round brush', role: 'Styling tools', when: 'Narrow nozzle, finish on Cool Shot' },
@@ -22,12 +22,27 @@ export const HAIR_RULES = [
 // `timer`: seconds offered as one-tap timers. `optional` steps don't count toward "done".
 // `short`: how a main step reads in the one-line version (in-app reminder). `tip`: shown in guided mode.
 // `auto`: its timer starts by itself in guided mode. `how`: a short numbered how-to, behind "See how" in the list.
+// `from`: the first day a step added later applies, so days already finished stay finished.
 const S = {
+  detangle: {
+    id: 'detangle',
+    from: '2026-12-26',
+    short: 'Loosen tangles',
+    title: 'Loosen tangles before wetting',
+    detail: 'Dry hair · fingers, then wide-tooth comb',
+    how: [
+      'Do it while your hair is still dry, before the shower.',
+      'Loosen any knots with your fingers first.',
+      'Comb gently with the wide-tooth comb, from the tips up.',
+      'Stop at a knot and work it loose. Don’t pull through it.',
+    ],
+    tip: 'Full-length hairs with a tiny white dot at one end are normal shedding. Short, snapped pieces are breakage.',
+  },
   damp: { id: 'damp', title: 'Damp your hair', detail: 'Cool or lukewarm water' },
   pre: { id: 'pre', short: 'Pre-shampoo', title: 'Pre-shampoo on lengths', detail: 'EverPure Bond Repair · 1.5–2 tsp · leave 5–10 min', timer: [300, 600], timerDone: 'Rinse it out now', tip: 'Mid-lengths and ends only, not the roots.' },
   preRinse: { id: 'pre-rinse', title: 'Rinse' },
   shampoo: { id: 'shampoo', short: 'Shampoo', title: 'Shampoo your scalp', detail: 'Absolut Repair Shampoo · 5 ml', tip: 'Cool or lukewarm water, never hot.' },
-  cond: { id: 'cond', short: 'Conditioner + comb', title: 'Conditioner + wide-tooth comb', detail: 'Lengths only · 1.5–2 tsp', tip: 'Comb only while the conditioner is in.' },
+  cond: { id: 'cond', short: 'Conditioner + comb', title: 'Conditioner + wide-tooth comb', detail: 'Lengths only · 1.5–2 tsp', tip: 'Once your hair is wet, comb only while the conditioner is in. Start at the tips and work up.' },
   coolRinse: { id: 'cool-rinse', title: 'Cool rinse', tip: 'Never hot. It protects your dark brown color.' },
   pat: { id: 'pat', title: 'Pat dry', detail: 'Soft t-shirt or microfiber towel, never rub' },
   oilDamp: { id: 'oil', short: '1 pump oil', title: 'Oil on damp ends', detail: 'Absolut Repair Hair Oil · 1 pump', tip: 'Mid-lengths and ends only, not the roots.' },
@@ -59,10 +74,10 @@ const S = {
 };
 
 export const HAIR_TYPES = {
-  deep: { name: 'Deep wash', short: 'Deep', tone: 'f', steps: [S.damp, S.pre, S.preRinse, S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool, S.oilTips] },
+  deep: { name: 'Deep wash', short: 'Deep', tone: 'f', steps: [S.detangle, S.damp, S.pre, S.preRinse, S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool, S.oilTips] },
   refresh: { name: 'No-wash refresh', short: 'Refresh', tone: 'lift', steps: [S.keepDry, S.mist, S.wait, S.touchUp, S.cool] },
   rinse: { name: 'Water rinse', short: 'Rinse', tone: 'water', steps: [S.waterRinse, S.cond, S.pat, S.oilDamp, S.airOrBlow] },
-  wash: { name: 'Regular wash', short: 'Wash', tone: 'water', steps: [S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool] },
+  wash: { name: 'Regular wash', short: 'Wash', tone: 'water', steps: [S.detangle, S.shampoo, S.cond, S.coolRinse, S.pat, S.oilDamp, S.blow, S.cool] },
   rest: { name: 'Rest day', short: 'Rest', tone: 'kcal', steps: [S.noHeat, S.sweatRinse, S.oilDry] },
 };
 
@@ -102,7 +117,7 @@ export function nextColoring(at) {
  * A skipped step gets `skip` (the reason). `now` matters on the day the 48 h run out.
  */
 export function hairSteps(key, { type = hairType(key), coloredAt, startHour = 4, now = Date.now() } = {}) {
-  const steps = HAIR_TYPES[type].steps;
+  const steps = HAIR_TYPES[type].steps.filter((s) => !s.from || s.from <= key);
   if (!coloredAt) return steps;
   const dyeDay = dayKey(new Date(coloredAt), startHour) === key;
   const okAt = coloredAt + COLOR_WAIT_MS;
