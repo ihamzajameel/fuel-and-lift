@@ -7,7 +7,7 @@ import BarberNote from '../components/BarberNote';
 import BlowDryGuide from '../components/BlowDryGuide';
 import HairGuided from '../components/HairGuided';
 import HairHow from '../components/HairHow';
-import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, KERATIN_PRODUCT, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
+import { HAIR_PRODUCTS, HAIR_RULES, HAIR_TYPES, coloringDue, earliestKeratin, hairDay, keratinInfo, keratinNote, skipReason } from '../lib/hair';
 import { WEEKDAYS, addDays, fmtShortDate, parseYmd, ymd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -430,7 +430,7 @@ function Keratin() {
           <p className="mt-3 mb-1.5 text-sm font-medium">Go ahead only if:</p>
           <HairHow items={KERATIN_CHECKS} />
           <p className="mt-3 text-sm leading-snug text-muted">
-            <span className="font-medium text-fg">Take to your barber:</span> {KERATIN_PRODUCT}. Order it about 2 weeks before.
+            <span className="font-medium text-fg">Before you book:</span> ask your barber which product they use, and check its ingredients against number 2.
           </p>
           <Button className="mt-2.5 w-full" icon={Scissors} onClick={() => setNote(true)}>
             Note for your barber

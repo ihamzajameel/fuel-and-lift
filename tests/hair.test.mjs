@@ -133,7 +133,7 @@ test('after keratin: 3 dry days, then sulfate-free shampoo for 90 days, coloring
 test('keratin notes: 2 weeks before, then from 3 days before', () => {
   const s = st({}, { hairColoredAt: colored(2027, 1, 13), keratin: { date: '2027-03-13' } });
   const has = (k) => hairReminder(s, k, noon(k)).list.match(/💇 (.*)/)?.[1] || '';
-  assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking\. Time to order Salvatore Tanino Therapy Step B, 100 ml/);
+  assert.match(has('2027-02-27'), /^Keratin in 2 weeks, Sat 13 Mar\. Only if your hair has stopped breaking\. Ask your barber which product they use and check its ingredients/);
   assert.equal(has('2027-03-05'), '');
   assert.match(has('2027-03-10'), /^Keratin planned for Sat 13 Mar/);
   assert.match(has('2027-03-13'), /^Keratin is planned for today/);
@@ -148,7 +148,8 @@ test('barber note: names the coloring before the keratin, and copies as numbered
   s.settings.keratin.date = '2027-03-14';
   const n = barberNote(s, '2027-03-14');
   assert.match(n.hair, /\(last on 14 Feb\)/);
-  assert.match(n.text, /^Please use only my product: Salvatore Tanino Therapy Step B, 100 ml\./);
-  assert.match(n.text, /\n1\. Test one small hidden section[^]*\n8\. Flat iron thin sections, 180°C maximum/);
+  assert.match(n.text, /^Before we book, please show me the full ingredient list/);
+  assert.match(n.text, /glyoxylic acid/);
+  assert.match(n.text, /\n1\. Test one small hidden section[^]*\n4\. Flat iron thin sections, 180°C maximum/);
   assert.match(barberNote(st({}, {}), '2027-03-14').hair, /^My hair is colored and breaks easily/);
 });

@@ -44,6 +44,7 @@ export default function BarberNote({ state, today, open, onClose }) {
     >
       <div className="space-y-3 text-base leading-snug">
         <p className="font-semibold">{n.product}</p>
+        <p>{n.avoid}</p>
         <p>{n.hair}</p>
         <HairHow items={n.steps} large />
         <p>{n.end}</p>
