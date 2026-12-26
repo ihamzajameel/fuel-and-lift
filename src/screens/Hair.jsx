@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, Droplets, Globe, MapPin, MessageCircle, Palette, Phone, Play, Scissors, ScrollText, ShoppingBag, ShoppingCart, Sparkles, SprayCan, Wind } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Droplets, Globe, MapPin, MessageCircle, Palette, Phone, Play, Scissors, ScrollText, ShoppingBag, ShoppingCart, Sparkles, SprayCan, Wind } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, Segmented, TONES, cx } from '../components/ui';
@@ -17,7 +17,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 export default function Hair() {
   const { state, mutate, today, now } = useStore();
   const { startRest, toast } = useApp();
-  const [picked, setPicked] = useState(null); // a day of this week; null = today
+  const [picked, setPicked] = useState(null); // a day of this week or the next; null = today
   const [guided, setGuided] = useState(() => new URLSearchParams(location.search).get('go') === 'hair-start');
   const [swapping, setSwapping] = useState(false);
   const [every, setEvery] = useState(false); // change this weekday for good, not just the one day
@@ -30,7 +30,11 @@ export default function Hair() {
   const day = hairDay(state, key, now);
   const dayName = DAY_NAMES[parseYmd(key).getDay()];
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const isNext = key > addDays(monday, 6);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i + (isNext ? 7 : 0)));
+  // Looking back at a day whose routine is different now: point to the coming one.
+  const coming = key < today ? addDays(key, 7) : null;
+  const comingHair = coming && hairDay(state, coming, now);
   const due = coloringDue(state, today);
   const todayHair = hairDay(state, today, now);
   const products = state.settings.dreamCoat ? [...HAIR_PRODUCTS.slice(0, -1), DREAM_COAT, ...HAIR_PRODUCTS.slice(-1)] : HAIR_PRODUCTS;
@@ -81,7 +85,17 @@ export default function Hair() {
       <ScreenHeader title="Hair" subtitle="Care & styling routine" />
       <div className="space-y-4 px-4 py-4">
         <CareSwitch value="hair" />
-        <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="This week">
+        <div className="!mt-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">
+            {isNext ? 'Next week' : 'This week'} <span className="font-normal text-muted">· {fmtShortDate(week[0])} – {fmtShortDate(week[6])}</span>
+          </p>
+          <Button size="sm" variant="ghost" className="-mr-2" onClick={() => pick(addDays(key, isNext ? -7 : 7))}>
+            {isNext && <ChevronLeft size={16} aria-hidden />}
+            {isNext ? 'This week' : 'Next week'}
+            {!isNext && <ChevronRight size={16} aria-hidden />}
+          </Button>
+        </div>
+        <div className="!mt-1 grid grid-cols-7 gap-1.5" role="tablist" aria-label={isNext ? 'Next week' : 'This week'}>
           {week.map((k) => {
             const { type: t, finished } = hairDay(state, k, now);
             const on = k === key;
@@ -91,14 +105,15 @@ export default function Hair() {
                 type="button"
                 role="tab"
                 aria-selected={on}
-                aria-label={`${DAY_NAMES[parseYmd(k).getDay()]}: ${t.name}${finished ? ', done' : ''}`}
+                aria-label={`${DAY_NAMES[parseYmd(k).getDay()]} ${fmtShortDate(k)}: ${t.name}${finished ? ', done' : ''}`}
                 onClick={() => pick(k)}
                 className={cx(
-                  'press flex h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border',
+                  'press flex h-20 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border',
                   on ? 'border-accent bg-accent/15' : 'border-line/70 bg-surface'
                 )}
               >
                 <span className={cx('text-xs font-semibold', k === today ? 'text-accent' : 'text-fg')}>{WEEKDAYS[parseYmd(k).getDay()]}</span>
+                <span className={cx('tnum text-sm leading-tight', k === today ? 'font-semibold text-accent' : 'text-fg')}>{parseYmd(k).getDate()}</span>
                 <span className="text-[10px] text-muted">{t.short}</span>
                 {finished ? <Check size={12} strokeWidth={3} className="text-accent" aria-hidden /> : <span className={cx('my-[3px] h-1.5 w-1.5 rounded-full', TONES[t.tone].dot)} aria-hidden />}
               </button>
@@ -128,7 +143,7 @@ export default function Hair() {
         )}
 
         <Card
-          title={isToday ? 'Today' : dayName}
+          title={isToday ? 'Today' : `${dayName}, ${fmtShortDate(key)}`}
           icon={Droplets}
           iconClass="text-water"
           right={canTick && <span className={cx('tnum text-sm font-medium', day.finished ? 'text-accent' : 'text-muted')}>{day.finished ? 'Done' : `${day.done} of ${day.total}`}</span>}
@@ -141,6 +156,14 @@ export default function Hair() {
               </Button>
             )}
           </div>
+          {comingHair && comingHair.id !== day.id && (
+            <button type="button" onClick={() => pick(coming)} className="press mb-2 flex w-full items-center justify-between gap-2 rounded-xl bg-accent/10 px-3 py-2.5 text-left text-sm">
+              <span>
+                This day has passed. {dayName}, {fmtShortDate(coming)} is a <span className="font-semibold">{comingHair.type.name.toLowerCase()}</span>.
+              </span>
+              <ChevronRight size={18} className="shrink-0 text-accent" aria-hidden />
+            </button>
+          )}
           {day.id !== day.usual && !day.type.auto && !swapping && <p className="mb-2 text-sm text-muted">Changed for this day only. Usually: {HAIR_TYPES[day.usual].name.toLowerCase()}.</p>}
           {swapping && (
             <div className="mb-3 rounded-xl bg-surface-2 p-3">
