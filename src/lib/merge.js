@@ -76,7 +76,23 @@ export function stampChanges(state, base, now = Date.now()) {
   return { ...state, sync: { t, tomb } };
 }
 
-const newer = (ta, tb, key) => (tb[key] || 0) > (ta[key] || 0);
+/**
+ * Changes made by loading the data (a plan upgrade, new default settings) are not edits: a device that was away for a
+ * while would otherwise stamp its old numbers as the newest. Carry what matched the last sync over to how it looks now.
+ */
+export function carryOver(sum, before, after) {
+  const a = summarize(before);
+  const b = summarize(after);
+  const out = { ...sum, sec: { ...sum.sec }, days: { ...sum.days }, body: { ...sum.body } };
+  for (const k of Object.keys(b.sec)) if (a.sec[k] === sum.sec?.[k]) out.sec[k] = b.sec[k];
+  for (const [k, d] of Object.entries(b.days)) if (sum.days?.[k] && a.days[k]?.h === sum.days[k].h) out.days[k] = { ...sum.days[k], h: d.h };
+  for (const [k, h] of Object.entries(b.body)) if (sum.body?.[k] && a.body[k] === sum.body[k]) out.body[k] = h;
+  if (a.sessionsH === sum.sessionsH) out.sessionsH = b.sessionsH;
+  return out;
+}
+
+// A tie means nothing was edited here since the last sync, so the server's copy is taken: both devices end up the same.
+const newer = (ta, tb, key) => (tb[key] || 0) >= (ta[key] || 0);
 
 function unionById(listA = [], listB = [], preferB, tomb, prefix = '') {
   const map = new Map();

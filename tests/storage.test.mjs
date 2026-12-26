@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAN_VERSION, makeDefaultState } from '../src/lib/defaults.js';
 import { SYNC_BASE_KEY, mergeState, stampChanges, summarize } from '../src/lib/merge.js';
-import { STORAGE_KEY, clearSafetyCopy, loadInfo, loadState, safetyCopy, saveState } from '../src/lib/storage.js';
+import { STORAGE_KEY, clearSafetyCopy, loadInfo, loadState, migrate, safetyCopy, saveState } from '../src/lib/storage.js';
 
 const box = new Map();
 let limit = Infinity;
@@ -125,4 +125,52 @@ test('when storage is full, saving today wins over keeping the copy', () => {
   s.days['2026-12-25'] = { foods: [food('c')], water: [] };
   assert.equal(saveState(s), true);
   assert.equal(Object.keys(JSON.parse(box.get(STORAGE_KEY)).days).length, 2);
+});
+
+/** A device that last synced on the old plan, opening after an update while the server holds newer numbers. */
+const oldPlan = () => {
+  const d = makeDefaultState();
+  d.meta.plan = 12;
+  d.supplements = [{ id: 'vitc', name: 'Vitamin C', stock: 3 }, { id: 'ashwa', name: 'Ashwagandha' }];
+  d.days = { '2026-12-25': { foods: [], water: [], supps: { ashwa: true }, done: {} } };
+  return stampChanges(d, null, 1000);
+};
+const openWith = (state, sum) => {
+  fresh();
+  box.set(STORAGE_KEY, JSON.stringify(state));
+  box.set(SYNC_BASE_KEY, JSON.stringify({ rev: 7, sum }));
+  const loaded = loadState();
+  return stampChanges(loaded, JSON.parse(box.get(SYNC_BASE_KEY)).sum, 9000);
+};
+
+test('an update on a device that was away does not overwrite newer numbers', () => {
+  const synced = oldPlan();
+  const sum = summarize(synced);
+  const phone = structuredClone(synced);
+  phone.supplements[0].stock = 2;
+  const server = stampChanges(phone, sum, 2000);
+  const mac = openWith(synced, sum);
+  assert.equal(mac.meta.plan, PLAN_VERSION);
+  assert.deepEqual(mac.sync.t, synced.sync.t); // the upgrade is not an edit
+  const merged = mergeState(mac, migrate(server));
+  assert.deepEqual(merged.supplements, [{ id: 'vitc', name: 'Vitamin C', stock: 2 }]);
+  assert.equal(merged.meta.plan, PLAN_VERSION);
+});
+
+test('an edit that was not synced before the update still wins', () => {
+  const synced = oldPlan();
+  const sum = summarize(synced);
+  const edited = structuredClone(synced);
+  edited.supplements[0].stock = 50;
+  const local = openWith(edited, sum);
+  assert.equal(local.sync.t.supplements, 9000);
+  assert.equal(mergeState(local, migrate(synced)).supplements[0].stock, 50);
+});
+
+test('two devices that upgrade on different days settle on the same data', () => {
+  const synced = oldPlan();
+  const a = openWith(synced, summarize(synced));
+  const b = structuredClone(a);
+  b.reminders.find((r) => r.id === 'skin-pm').since = '2026-12-31';
+  assert.deepEqual(mergeState(b, a).reminders, a.reminders);
 });

@@ -1,5 +1,5 @@
 import { applyPlanV10, applyPlanV11, applyPlanV12, applyPlanV13, applyPlanV2, applyPlanV3, applyPlanV4, applyPlanV5, applyPlanV6, applyPlanV7, applyPlanV8, applyPlanV9, ensureWeeklySplit, makeDefaultState, PLAN_VERSION } from './defaults.js';
-import { SYNC_BASE_KEY, summarize } from './merge.js';
+import { SYNC_BASE_KEY, carryOver, summarize } from './merge.js';
 import { dayKey } from './time.js';
 
 export const STORAGE_KEY = 'fuel-lift:v1';
@@ -80,6 +80,16 @@ const parseState = (raw) => {
 };
 const hasData = (s) => Object.keys(s.days || {}).length > 0 || s.sessions?.length > 0;
 
+/** Loading may have upgraded the data: tell sync that those changes aren't edits. */
+function keepSyncBase(saved, state) {
+  try {
+    const base = JSON.parse(localStorage.getItem(SYNC_BASE_KEY));
+    if (base?.sum) localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ ...base, sum: carryOver(base.sum, saved, state) }));
+  } catch {
+    /* storage full or blocked: sync still works, it just treats the upgrade as an edit */
+  }
+}
+
 /** Refresh the safety copy with data that just loaded fine. Empty data never replaces it. */
 function keepSafetyCopy(raw, saved) {
   try {
@@ -118,6 +128,7 @@ export function loadState(steps) {
     const saved = parseState(raw);
     const state = migrate(saved, steps);
     keepSafetyCopy(raw, saved);
+    keepSyncBase(saved, state);
     return state;
   } catch (e) {
     console.warn('Could not read saved data', e);

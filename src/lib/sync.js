@@ -9,6 +9,7 @@ import { cloneProgram } from './defaults';
 import { hairAppKey, hairBotKey } from './hair';
 import { isOccurrenceDone, occurrenceAt, occurrencesForDay, reminderContent } from './reminders';
 import { addDays, parseYmd } from './time';
+import { migrate } from './storage';
 import { SYNC_BASE_KEY, mergeState, sameContent, stampChanges, summarize } from './merge';
 
 export const DEFAULT_BOT_URL = import.meta.env.VITE_BOT_URL || 'https://bot-production-7ba0497f.up.railway.app';
@@ -380,7 +381,8 @@ export async function syncOnce({ url, latest, apply }) {
     let remoteDoc = null;
     if (!remote.unchanged) {
       rev = remote.rev;
-      remoteDoc = remote.doc;
+      // Bring the server's copy to this app's plan first, so an upgrade alone never counts as a difference.
+      remoteDoc = remote.doc && migrate(remote.doc);
       if (remoteDoc) next = mergeState(local, remoteDoc);
     }
     const localChanged = local !== startState || !base;
