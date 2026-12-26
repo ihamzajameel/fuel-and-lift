@@ -1,7 +1,7 @@
 // Skin routine: morning/night steps, retinol nights, reminder text and the plan upgrade. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPlanV12, makeDefaultState } from '../src/lib/defaults.js';
+import { applyPlanV12, applyPlanV13, makeDefaultState } from '../src/lib/defaults.js';
 import { hairAppKey, hairBotKey } from '../src/lib/hair.js';
 import { nextRetinol, skinPart, skinReminder } from '../src/lib/skin.js';
 import * as ops from '../src/lib/ops.js';
@@ -21,21 +21,24 @@ test('retinol on Mon, Wed and Fri nights only; other nights skip it and the dryi
 });
 
 test('no retinol in the morning; sunscreen comes after the lotion', () => {
-  for (const k of [FRI, SAT, MON]) assert.deepEqual(ids(skinPart(st({}, { sunscreen: FRI }), k, 'am')), ['wash', 'lotion', 'spf', 'body']);
+  for (const k of [FRI, SAT, MON]) assert.deepEqual(ids(skinPart(st({}, { sunscreen: FRI, bodyLotion: FRI }), k, 'am')), ['wash', 'lotion', 'spf', 'body']);
 });
 
-test('sunscreen is a step only from the day it is bought; a ticked day keeps it', () => {
+test('sunscreen and body lotion are steps only from the day they are bought; a ticked day keeps them', () => {
   const d = st();
-  assert.deepEqual(ids(skinPart(d, SAT, 'am')), ['wash', 'lotion', 'body']);
+  assert.deepEqual(ids(skinPart(d, SAT, 'am')), ['wash', 'lotion']);
   assert.match(skinReminder(d, SAT, 'am').list, /No sunscreen yet: wear a cap/);
   assert.doesNotMatch(skinReminder(d, SAT, 'am').list, /SPF/);
-  ops.setSunscreen(d, SAT);
-  assert.equal(skinPart(d, FRI, 'am').total, 3);
-  assert.equal(skinPart(d, SAT, 'am').total, 4);
+  assert.doesNotMatch(skinReminder(d, SAT, 'am').list, /Hermès/);
+  ops.setSkinProduct(d, 'sunscreen', SAT);
+  assert.equal(skinPart(d, FRI, 'am').total, 2);
+  assert.equal(skinPart(d, SAT, 'am').total, 3);
   ops.toggleSkinStep(d, SAT, 'am', 'spf');
-  ops.setSunscreen(d, null);
-  assert.equal(skinPart(d, SAT, 'am').total, 4);
-  assert.equal(skinPart(d, MON, 'am').total, 3);
+  ops.setSkinProduct(d, 'sunscreen', null);
+  assert.equal(skinPart(d, SAT, 'am').total, 3);
+  assert.equal(skinPart(d, MON, 'am').total, 2);
+  ops.setSkinProduct(d, 'bodyLotion', MON);
+  assert.deepEqual(ids(skinPart(d, MON, 'am')), ['wash', 'lotion', 'body']);
 });
 
 test('changing the nights keeps earlier days as they were', () => {
@@ -85,4 +88,17 @@ test('plan 12 adds both reminders once, at 11:30 AM (from tomorrow) and 1 AM (fr
   const got = d.reminders.filter((r) => r.id.startsWith('skin-')).map((r) => [r.id, r.time, r.since, r.enabled]);
   assert.deepEqual(got, [['skin-am', '11:30', SAT, true], ['skin-pm', '01:00', FRI, true]]);
   assert.equal(d.meta.plan, 12);
+});
+
+test('plan 13 takes Ashwagandha out and keeps the days it was taken on', () => {
+  const d = makeDefaultState();
+  d.supplements.push({ id: 'ashwa', name: 'Ashwagandha', dose: '' });
+  const w = d.reminders.find((r) => r.id === 'winddown');
+  Object.assign(w, { title: 'Wind down + Ashwagandha', body: 'Ashwagandha, lights low, screens away.', actions: { presetIds: [], waterMl: 0, supplementIds: ['ashwa'] } });
+  d.days = { [FRI]: { supps: { ashwa: true, creatine: true }, done: {} }, [SAT]: { supps: {}, done: {} } };
+  applyPlanV13(d);
+  assert.deepEqual(d.supplements.map((s) => s.id), ['whey', 'creatine', 'vitc']);
+  assert.deepEqual([w.title, w.actions.supplementIds, /ashwa/i.test(w.body)], ['Wind down', [], false]);
+  assert.deepEqual(d.days[FRI], { supps: { ashwa: true, creatine: true }, done: { [`winddown@${FRI}@01:30`]: true } });
+  assert.deepEqual(d.days[SAT].done, {});
 });

@@ -75,7 +75,7 @@ Public repos get unlimited Actions minutes, so this is only needed if Actions is
 
 - Goal: lean bulk 74 → 80 kg while keeping belly fat down; chest 38.5" → 40", bicep 15" → 16–17"
 - Targets: 2,850 kcal · 160 g protein · 360 g carbs · 85 g fat · 2.8 L water · 8 h sleep · 8k steps
-- Day: shake 10:45 AM · water 12:30 PM · lunch + water 4 PM · eggs + Vitamin C 6 PM · nuts 6:45 PM · water 7:30 PM · dates + 1 L lime water 9 PM · gym 10 PM · dinner + creatine midnight · ashwagandha 1:30 AM · weekly check-in Sunday 11 AM
+- Day: shake 10:45 AM · water 12:30 PM · lunch + water 4 PM · eggs + Vitamin C 6 PM · nuts 6:45 PM · water 7:30 PM · dates + 1 L lime water 9 PM · gym 10 PM · dinner + creatine midnight · wind down 1:30 AM · weekly check-in Sunday 11 AM
 - Split (by weekday): Mon/Thu Chest & Triceps · Tue/Fri Back & Biceps · Wed/Sat Shoulders & Legs (heavy + volume variants) · Sun rest
 - Existing installs are moved to this plan automatically on next open (logs, workouts and custom items are kept)
 
@@ -88,7 +88,7 @@ Public repos get unlimited Actions minutes, so this is only needed if Actions is
 - One-tap presets (Morning Shake, 2 Eggs + 6 Almonds, 2 Dates, plus editable Lunch & Dinner estimates)
 - Custom food logger with portion units: g, ml, 15 mL tbsp, 5 mL tsp, 2.5 mL ½ tsp, cup, scoop, piece, serving
 - Calorie ring, macro bars, water bar with +150 / +250 / +500 ml
-- Supplement checklist (ON Whey, Creatine 5 g, Ashwagandha) with streaks and 30-day tracking
+- Supplement checklist (ON Whey, Creatine 5 g, Vitamin C) with streaks and 30-day tracking
 - 3 / 4 / 5-day split templates; add, remove, rename, reorder days and exercises; sets, rep ranges, rest timers
 - Auto-starting rest timer (60 / 90 / 120 s, ±15 s) and last-session weights/reps per set
 - Progressive overload hints (add weight once every set hits the top of the range, otherwise +1–2 reps)

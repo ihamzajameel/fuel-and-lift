@@ -4,7 +4,7 @@ import { useStore } from '../lib/store';
 import { useApp } from '../lib/app-context';
 import { Button, Card, Chip, ScreenHeader, cx } from '../components/ui';
 import { CareSwitch, Fold, Step } from '../components/care';
-import { SKIN_PRODUCTS, SKIN_RULES, hasSunscreen, nextRetinol, retinolDays, skinPart } from '../lib/skin';
+import { SKIN_PRODUCTS, SKIN_RULES, TO_BUY, hasProduct, nextRetinol, retinolDays, skinPart } from '../lib/skin';
 import { WEEKDAYS, addDays, parseYmd } from '../lib/time';
 import * as ops from '../lib/ops';
 
@@ -20,11 +20,12 @@ export default function Skin() {
   const isToday = key === today;
   const pick = (k) => setPicked(k === today ? null : k);
   const monday = addDays(today, -((parseYmd(today).getDay() + 6) % 7));
-  const spf = hasSunscreen(state, today);
-  const setSpf = (on) => {
-    const before = state.settings.sunscreen || null;
-    mutate((d) => ops.setSunscreen(d, on ? today : null));
-    toast(on ? 'Sunscreen added to your mornings' : 'Sunscreen taken out until you buy more', { label: 'Undo', run: () => mutate((d) => ops.setSunscreen(d, before)) });
+  const missing = SKIN_PRODUCTS.filter((p) => !hasProduct(state, today, p.id));
+  const setHave = (p, on) => {
+    const setting = TO_BUY[p.id];
+    const before = state.settings[setting] || null;
+    mutate((d) => ops.setSkinProduct(d, setting, on ? today : null));
+    toast(on ? `${p.role} added to your mornings` : `${p.role} taken out until you buy more`, { label: 'Undo', run: () => mutate((d) => ops.setSkinProduct(d, setting, before)) });
   };
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 
@@ -60,18 +61,24 @@ export default function Skin() {
           })}
         </div>
 
-        {!spf && (
-          <div className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3">
-            <p className="flex items-start gap-2.5 text-sm leading-snug">
-              <ShoppingCart size={18} className="mt-px shrink-0 text-warn" aria-hidden />
-              <span>
-                <span className="font-semibold">Sunscreen still to buy.</span> Until then, wear a cap and walk in the shade.
-              </span>
-            </p>
-            <Button size="sm" icon={Check} className="mt-2.5 ml-7" onClick={() => setSpf(true)}>
-              I have it, add it to mornings
-            </Button>
-          </div>
+        {missing.length > 0 && (
+          <Card title="Still to buy" icon={ShoppingCart} iconClass="text-warn">
+            <ul className="space-y-3">
+              {missing.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold">
+                      {p.role} <span className="font-normal text-muted">· {p.brand}</span>
+                    </span>
+                    <span className="mt-0.5 block text-sm leading-snug text-muted">{p.until}</span>
+                  </span>
+                  <Button size="sm" icon={Check} className="shrink-0" aria-label={`I have the ${p.role.toLowerCase()}`} onClick={() => setHave(p, true)}>
+                    I have it
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
 
         <Part part="am" title={isToday ? 'This morning' : `${nameOf(key)} morning`} icon={Sun} iconClass="text-carbs" dayKey={key} />
@@ -84,7 +91,7 @@ export default function Skin() {
 
         <Card title="Key rules" icon={ScrollText} iconClass="text-warn">
           <ul className="space-y-3">
-            {SKIN_RULES.map((r) => (
+            {SKIN_RULES.filter((r) => r.id !== 'body' || hasProduct(state, today, 'body')).map((r) => (
               <li key={r.id}>
                 <p className="text-[15px] font-semibold">{r.title}</p>
                 <p className="text-sm leading-snug text-muted">{r.text}</p>
@@ -104,9 +111,9 @@ export default function Skin() {
                 </p>
                 <p className="text-[15px] leading-snug font-semibold">{p.name}</p>
                 <p className="mt-0.5 text-sm text-muted">{[p.size, p.when].filter(Boolean).join(' · ')}</p>
-                {p.id === 'spf' &&
-                  (spf ? (
-                    <Button size="sm" className="mt-2" onClick={() => setSpf(false)}>
+                {TO_BUY[p.id] &&
+                  (hasProduct(state, today, p.id) ? (
+                    <Button size="sm" className="mt-2" onClick={() => setHave(p, false)}>
                       I’ve run out
                     </Button>
                   ) : (
@@ -183,7 +190,7 @@ function RetinolNights() {
   const { state, mutate, today } = useStore();
   const { toast } = useApp();
   const days = retinolDays(state, today);
-  const spf = hasSunscreen(state, today);
+  const spf = hasProduct(state, today, 'spf');
   const save = (next, message) => {
     const before = state.settings.retinol;
     mutate((d) => ops.setRetinolDays(d, today, next));

@@ -9,9 +9,9 @@ export const RETINOL_START = [1, 3, 5];
 export const SKIN_PRODUCTS = [
   { id: 'cleanser', role: 'Cleanser', brand: 'CeraVe', name: 'Foaming Cleanser', size: '236 ml', when: 'Morning and night' },
   { id: 'lotion', role: 'Face moisturizer', brand: 'CeraVe', name: 'Moisturizing Lotion', size: '236 ml', when: 'Morning and night' },
-  { id: 'spf', role: 'Sunscreen', brand: 'La Roche-Posay', name: 'Anthelios UVMune 400 Invisible Fluid SPF 50+', size: '50 ml', when: 'Every morning, face and forearms' },
+  { id: 'spf', role: 'Sunscreen', brand: 'La Roche-Posay', name: 'Anthelios UVMune 400 Invisible Fluid SPF 50+', size: '50 ml', when: 'Every morning, face and forearms', until: 'Until then, wear a cap and walk in the shade.' },
   { id: 'retinol', role: 'Night treatment', brand: 'CeraVe', name: 'Resurfacing Retinol Serum', size: '30 ml', when: 'Retinol nights only' },
-  { id: 'body', role: 'Body lotion', brand: 'Hermès', name: 'Eau de Rhubarbe Écarlate Body Lotion', size: '200 ml', when: 'After your shower, never on the face' },
+  { id: 'body', role: 'Body lotion', brand: 'Hermès', name: 'Eau de Rhubarbe Écarlate Body Lotion', size: '200 ml', when: 'After your shower, never on the face', until: 'Until then, CeraVe lotion works on your body too.' },
 ];
 
 export const SKIN_RULES = [
@@ -35,14 +35,14 @@ const AM = [
       'Use more of the same sunscreen for your forearms and the backs of your hands.',
       'Never mix it with lotion in your hands. On the face it always goes on last.',
     ],
-    tip: 'Outside for longer? Put it on again every 2 hours, or after sweating.',
+    tip: 'Outside for longer? Put it on again every 2 hours, and after wudu or sweating.',
   },
   {
     id: 'body',
     title: 'Hermès lotion on your body',
     short: 'Hermès body lotion',
     detail: 'Body, chest and neck · after your shower · never on the face',
-    how: ['Use it on skin your clothes cover: chest, back, shoulders and legs.', 'Leave out the forearms, so it doesn’t rub off the sunscreen.', 'If your neck will be in the sun, use sunscreen there instead and keep Hermès for the evening.'],
+    how: ['Use it on skin your clothes cover: chest, back, shoulders and legs.', 'Leave out the forearms, so it doesn’t rub off the sunscreen.', 'If your neck will be in the sun, use sunscreen there instead and keep Hermès for the evening.', 'Wearing perfume too? Lotion first, then perfume on top or on your clothes.'],
   },
 ];
 const PM = [
@@ -72,8 +72,14 @@ export function retinolDays(state, key) {
 }
 export const isRetinolNight = (state, key) => retinolDays(state, key).includes(parseYmd(key).getDay());
 
-/** Do you have sunscreen on that day? The step appears once it's bought (`settings.sunscreen` = the day you got it). */
-export const hasSunscreen = (state, key) => !!state.settings.sunscreen && key >= state.settings.sunscreen;
+/** Products that become a morning step once they're bought: step id -> the setting that holds the day you got it. */
+export const TO_BUY = { spf: 'sunscreen', body: 'bodyLotion' };
+
+/** Is this step's product in use on that day? Always, unless it's one still to buy. */
+export function hasProduct(state, key, id) {
+  const from = TO_BUY[id] && state.settings[TO_BUY[id]];
+  return !TO_BUY[id] || (!!from && key >= from);
+}
 
 /** The next retinol night after `key`, or null if there are none. */
 export function nextRetinol(state, key) {
@@ -90,7 +96,7 @@ export function skinPart(state, key, part) {
   const ticks = day?.skin?.[part] || {};
   // A tick keeps a past night as it was done, whatever the nights are now.
   const retinol = part === 'pm' && (isRetinolNight(state, key) || !!ticks.retinol);
-  const steps = part === 'am' ? AM.filter((s) => s.id !== 'spf' || hasSunscreen(state, key) || ticks.spf) : PM.filter((s) => !s.retinol || retinol);
+  const steps = part === 'am' ? AM.filter((s) => hasProduct(state, key, s.id) || ticks[s.id]) : PM.filter((s) => !s.retinol || retinol);
   const done = steps.filter((s) => ticks[s.id]).length;
   const complete = done === steps.length;
   const marked = Object.keys(day?.done || {}).some((k) => k.startsWith(`skin-${part}@`));
@@ -102,7 +108,7 @@ export const skinPartOf = (rem) => (rem.id === 'skin-pm' ? 'pm' : 'am');
 export function skinReminder(state, key, part) {
   const { steps, retinol } = skinPart(state, key, part);
   const next = part === 'pm' && !retinol ? nextRetinol(state, key) : null;
-  const note = part === 'am' ? (hasSunscreen(state, key) ? 'Sunscreen every morning, even for a short walk' : 'No sunscreen yet: wear a cap and walk in the shade') : retinol ? 'Retinol at night only, never in the day' : `No retinol tonight${next ? `. Next: ${DAY_NAMES[parseYmd(next).getDay()]} night` : ''}`;
+  const note = part === 'am' ? (hasProduct(state, key, 'spf') ? 'Sunscreen every morning, even for a short walk' : 'No sunscreen yet: wear a cap and walk in the shade') : retinol ? 'Retinol at night only, never in the day' : `No retinol tonight${next ? `. Next: ${DAY_NAMES[parseYmd(next).getDay()]} night` : ''}`;
   return {
     title: part === 'am' ? 'Skin: morning' : retinol ? 'Skin: retinol night' : 'Skin: night',
     body: `${steps.map((s) => s.short).join(' → ')}. ${note}`,
